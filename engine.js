@@ -171,5 +171,5 @@ export function createEngine(data) {
     return { grade, gap: round1(gap), position, of: ranked.length, mine, best: ranked.slice(0, 3) };
   }
 
-  return { scoreHero, rankHeroes, gradePick, hero, map };
+  return { scoreHero, rankHeroes, gradePick, matchup, hero, map };
 }

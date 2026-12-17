@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overwatch Pick Analyzer</title>
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
@@ -16,6 +16,7 @@
     <span class="pill"></span>
     <button data-tab="custom" class="active">Custom</button>
     <button data-tab="challenge">Challenge</button>
+    <button data-tab="report">Pool report</button>
     <button data-tab="pools">My pools</button>
   </nav>
   <div class="header-right">
@@ -43,8 +44,12 @@
       <div class="panel team ally"><h3>Your team</h3><div id="c-allies"></div></div>
       <div class="panel team enemy"><h3>Enemy team</h3><div id="c-enemies"></div></div>
     </div>
+    <div class="panel swap" id="c-swap"></div>
     <div class="results">
-      <h2>Your <span>best picks</span></h2>
+      <div class="results-head">
+        <h2>Your <span>best picks</span></h2>
+        <button id="c-share">Copy link to this setup</button>
+      </div>
       <p class="hint" id="c-hint"></p>
       <div id="c-results"></div>
       <h2>Best <span>overall</span></h2>
@@ -56,6 +61,11 @@
   <!-- CHALLENGE MODE -->
   <section id="tab-challenge" class="tab">
     <div class="row">
+      <label>Mode <select id="g-mode">
+        <option value="endless">Endless</option>
+        <option value="daily">Daily challenge (5 rounds)</option>
+        <option value="timed">Timed (15s per pick)</option>
+      </select></label>
       <label>Role <select id="g-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
       <label>Difficulty <select id="g-diff">
         <option value="easy">Easy (4 choices)</option>
@@ -72,6 +82,19 @@
       <div class="panel"><b id="g-rounds">0</b><span>Rounds</span></div>
     </div>
     <div id="g-round"></div>
+    <details class="panel history">
+      <summary>Recent rounds</summary>
+      <div id="g-history"></div>
+    </details>
+  </section>
+
+  <!-- POOL REPORT -->
+  <section id="tab-report" class="tab">
+    <div class="row">
+      <label>Pool <select id="r-pool"></select></label>
+      <label>Role <select id="r-role"><option value="tank">Tank</option><option value="damage">Damage</option><option value="support">Support</option></select></label>
+    </div>
+    <div id="r-body"></div>
   </section>
 
   <!-- POOLS -->
@@ -92,6 +115,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
