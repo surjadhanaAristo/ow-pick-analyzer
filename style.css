@@ -525,3 +525,16 @@ label .fsel { color: var(--text); }
 @keyframes pfRing { from { opacity: 1; transform: scale(0.6); } to { opacity: 0; transform: scale(2.6); } }
 @keyframes pfBob { 50% { transform: translateY(-6px) rotate(2deg); } }
 @keyframes pfTitle { from { opacity: 0; transform: scale(2.2); letter-spacing: 0.3em; } }
+
+/* ---------- prismatic S grade ---------- */
+.grade.S { position: relative; overflow: hidden; color: #fff; isolation: isolate;
+  background: conic-gradient(from var(--prism, 0deg), #ff9ad5, #ffd38a, #b8ff9c, #8ce9ff, #a9a1ff, #ff9ad5);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55) inset, 0 0 18px rgba(200, 170, 255, 0.6), 0 0 30px rgba(140, 233, 255, 0.35);
+  text-shadow: 0 1px 0 rgba(80, 40, 120, 0.6), 0 0 10px rgba(255, 255, 255, 0.9); animation: prism 4s linear infinite; }
+.grade.S::after { content: ""; position: absolute; inset: -40%; z-index: -1; background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.85) 50%, transparent 60%); animation: prismShine 2.4s ease-in-out infinite; }
+@property --prism { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes prism { to { --prism: 360deg; } }
+@keyframes prismShine { 0% { transform: translateX(-60%); } 60%, 100% { transform: translateX(60%); } }
+.verdict .grade.S, .daily-grades .grade.S { animation: stamp 0.55s cubic-bezier(.2, 1.6, .4, 1) both, prism 4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .grade.S, .grade.S::after { animation: none; } }
+.cmp-ctx { align-items: flex-end; }

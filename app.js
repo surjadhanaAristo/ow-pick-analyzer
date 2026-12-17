@@ -1,7 +1,7 @@
-import { createEngine } from "./engine.js?v=10";
-import { analyzePool } from "./analysis.js?v=10";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=10";
-import { enhanceAll } from "./select.js?v=10";
+import { createEngine } from "./engine.js?v=11";
+import { analyzePool } from "./analysis.js?v=11";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=11";
+import { enhanceAll, enhanceSelect } from "./select.js?v=11";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -361,7 +361,7 @@ $("c-pool").addEventListener("change", () => { store.set("customPool", $("c-pool
 
 // ---------- challenge + daily ----------
 const DIFF = { easy: { choices: 4, mult: 1 }, normal: { choices: 8, mult: 1.5 }, hard: { choices: 99, mult: 2 } };
-const POINTS = { A: 100, B: 70, C: 40, D: 15, F: 0 };
+const POINTS = { S: 130, A: 100, B: 70, C: 40, D: 15, F: 0 };
 const TIME_LIMIT = 15; // seconds in timed mode
 const DAILY_ROUNDS = 5;
 const DAILY_RANK = "All"; // the daily is always All ranks + Normal so everyone plays the same puzzle
@@ -562,7 +562,7 @@ function reveal(id, round, grid) {
   if (daily) { daily.grades.push(grade); daily.points += pts; saveDaily(daily); renderDailyBoard(daily); }
   else {
     game.rounds++; game.score += pts;
-    game.streak = grade === "A" || grade === "B" ? game.streak + 1 : 0;
+    game.streak = "SAB".includes(grade) ? game.streak + 1 : 0;
     game.best = Math.max(game.best, game.streak);
   }
   roundHistory.unshift({ t: Date.now(), map: ctx.mapId, side: ctx.side, mode, pick: id, best: best.heroId, grade, pts });
@@ -591,7 +591,7 @@ function reveal(id, round, grid) {
   const rest = [
     mine ? el("div", { className: "section-label", textContent: "Your pick" }) : null, mine ? resultCard(mine, { open: true, grade, max }) : null,
     id !== best.heroId ? el("div", { className: "section-label", textContent: "Best pick" }) : null,
-    id !== best.heroId ? resultCard(best, { open: true, grade: "A", i: 1, max }) : null,
+    id !== best.heroId ? resultCard(best, { open: true, grade: "S", i: 1, max }) : null,
     el("div", { className: "section-label", textContent: "All choices ranked" }),
     ...ranked.map((r, i) => resultCard(r, { i: i + 2, max })),
   ].filter(Boolean);
@@ -603,7 +603,7 @@ function reveal(id, round, grid) {
     else sfx.grade(grade);
     if (!daily) renderBoard(["score", "rounds", "streak", "best"].filter((k) => k !== "best" || game.best !== prevBest));
     if (pts) floatText(pickedBtn, `+${pts}`);
-    if (grade === "A") { const r = verdict.getBoundingClientRect(); confetti(r.left + 60, r.top + 40); }
+    if (grade === "S" || grade === "A") { const r = verdict.getBoundingClientRect(); confetti(r.left + 60, r.top + 40, grade === "S" ? 200 : 140); }
     if (!daily && game.streak >= 3 && game.streak > prevStreak) setTimeout(sfx.streak, 350);
   }, 120);
   verdict.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -629,7 +629,7 @@ function renderDailyDone(daily) {
     el("div", { className: "daily-points", textContent: `${daily.points} points` }),
     el("p", { className: "hint", textContent: `Everyone gets the same 5 ${ROLE_LABEL[role].toLowerCase()} scenarios on ${DNAME[dk]} today, so compare with your friends. A new one starts at midnight. You can also try today's ${others.map((r) => ROLE_LABEL[r].toLowerCase()).join(" or ")} daily.` }),
     el("div", { className: "row" }, copy, msg)));
-  if (daily.grades.filter((g) => g === "A").length >= 3) setTimeout(() => confetti(innerWidth / 2, innerHeight / 3, 200), 300);
+  if (daily.grades.filter((g) => g === "S" || g === "A").length >= 3) setTimeout(() => confetti(innerWidth / 2, innerHeight / 3, 200), 300);
 }
 
 function goNext(kind) { sfx.click(); newRound(kind); scrollTo({ top: 0, behavior: "smooth" }); }
@@ -851,7 +851,7 @@ function openHeroSheet(id) {
 const LABEL_SHORT = { "Wins the 1v1": "Wins the 1v1", "Team pressure": "Team pressure", "Mixed threat": "Duels and teamfights" };
 
 // ---------- heroes tab: browser + compare ----------
-const compareState = store.get("compare", { a: "vendetta", b: "sojourn", useSetup: true });
+const compareState = Object.assign({ a: "vendetta", b: "sojourn", useSetup: false, map: null, side: "attack" }, store.get("compare", {}));
 function compareSlot(key) {
   const id = compareState[key];
   const b = el("button", { className: "slot cmp-slot" }, portrait(id), el("span", { className: "slot-name" + (id ? "" : " empty"), textContent: id ? E.hero[id].name : "Pick a hero" }));
@@ -888,12 +888,31 @@ function renderCompare() {
   const box = $("h-compare");
   box.innerHTML = "";
   const { a, b, useSetup } = compareState;
+  if (!E.map[compareState.map]) compareState.map = mapSelect.value;
+  const m = E.map[compareState.map];
+  const sided = SIDED.has(m.mode);
   const setupCtx = customCtx();
-  const ctx = useSetup ? setupCtx : { rank: $("rank").value, mapId: setupCtx.mapId, side: null, allies: [], enemies: [] };
-  const toggle = el("label", { className: "check" }, el("input", { type: "checkbox", checked: useSetup }), "Use my Custom setup (teams and side)");
-  toggle.firstChild.onchange = (e) => { compareState.useSetup = e.target.checked; store.set("compare", compareState); renderCompare(); };
-  box.append(el("div", { className: "cmp-head" }, compareSlot("a"), el("div", { className: "vs", textContent: "vs" }), compareSlot("b")),
-    el("div", { className: "row cmp-ctx" }, toggle, el("span", { className: "hint", textContent: `${E.map[ctx.mapId].name}${ctx.side ? " · " + ctx.side : ""} · ${ctx.rank === "All" ? "all ranks" : ctx.rank}${useSetup ? ` · ${ctx.enemies.length} enemies set` : ""}` })));
+  const ctx = { rank: $("rank").value, mapId: m.id, side: sided ? compareState.side : null,
+    allies: useSetup ? setupCtx.allies : [], enemies: useSetup ? setupCtx.enemies : [] };
+  const save = () => { store.set("compare", compareState); renderCompare(); };
+  // Map, side and rank controls for the comparison.
+  const mapSel = el("select", {});
+  for (const mode of data.modes) mapSel.append(el("optgroup", { label: mode }, data.maps.filter((x) => x.mode === mode).map((x) => el("option", { value: x.id, textContent: x.name }))));
+  mapSel.value = m.id;
+  mapSel.onchange = () => { compareState.map = mapSel.value; save(); };
+  const sideSel = el("select", {}, el("option", { value: "attack", textContent: "Attack" }), el("option", { value: "defense", textContent: "Defense" }));
+  sideSel.value = compareState.side; sideSel.disabled = !sided;
+  sideSel.onchange = () => { compareState.side = sideSel.value; save(); };
+  const rankSel = el("select", {}, [...$("rank").options].map((o) => el("option", { value: o.value, textContent: o.textContent })));
+  rankSel.value = $("rank").value;
+  rankSel.onchange = () => { $("rank").value = rankSel.value; $("rank").dispatchEvent(new Event("change")); };
+  const toggle = el("label", { className: "check" }, el("input", { type: "checkbox", checked: useSetup }), "Include the teams from my Custom setup");
+  toggle.firstChild.onchange = (e) => { compareState.useSetup = e.target.checked; save(); };
+  const ctrls = el("div", { className: "row cmp-ctx" },
+    el("label", {}, "Map", mapSel), el("label", {}, "Side", sideSel), el("label", {}, "Rank", rankSel), toggle,
+    el("span", { className: "hint", textContent: `${m.mode}${sided ? "" : " (no attack or defense side)"}${useSetup ? ` · ${ctx.allies.length} teammates and ${ctx.enemies.length} enemies from Custom` : " · no teams, so it compares rank, map and side only"}` }));
+  box.append(el("div", { className: "cmp-head" }, compareSlot("a"), el("div", { className: "vs", textContent: "vs" }), compareSlot("b")), ctrls);
+  [mapSel, sideSel, rankSel].forEach((s) => enhanceSelect(s, { onOpen: () => sfx.click() }));
   if (!a || !b) return;
   const A = E.scoreHero(a, ctx), B = E.scoreHero(b, ctx);
   const keys = [...new Set([...A.factors, ...B.factors].map((f) => f.key))];

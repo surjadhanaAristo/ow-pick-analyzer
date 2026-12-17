@@ -112,8 +112,8 @@ export function createEngine(data) {
       const mixed = good.length && bad.length && Math.abs(total) < 3;
       const headline = mixed ? `Mixed matchups: beats ${name(good[0].e)}, loses to ${name(bad[0].e)}` : total >= 3 ? "Counters the enemy team" : total >= 1 ? "Slight edge in the matchups" : total > -1 ? "Even matchups overall" : total > -3 ? "Slightly countered by the enemy team" : "Hard countered by the enemy team";
       const details = [];
-      for (const u of good) details.push(`**Strong into ${name(u.e)}** (${signed(u.rating)}): ${h.name} ${u.label ? (LABEL_TEXT[u.label] || u.label.toLowerCase()) + " in this matchup" : "has the upper hand here"}.`);
-      for (const u of bad) details.push(`**Weak into ${name(u.e)}** (${signed(u.rating)}): ${name(u.e)} ${u.label ? (LABEL_TEXT[u.label] || u.label.toLowerCase()) : "has the upper hand"}, so play around them or let a teammate handle them.`);
+      for (const u of good) details.push(`**Strong into ${name(u.e)}** (${signed(u.rating)}): ${h.name} ${u.label ? (LABEL_TEXT[u.label] || u.label.toLowerCase()) + " in this matchup" : "has the upper hand here"}. ${matchupWhy(h, hero[u.e])}`);
+      for (const u of bad) details.push(`**Weak into ${name(u.e)}** (${signed(u.rating)}): ${name(u.e)} ${u.label ? (LABEL_TEXT[u.label] || u.label.toLowerCase()) : "has the upper hand"}. ${matchupWhy(hero[u.e], h)} Play around them or let a teammate handle them.`);
       const even = ups.filter((u) => Math.abs(u.rating) < 1).map((u) => name(u.e));
       if (even.length) details.push(`Even against ${even.join(", ")}.`);
       add("counters", total * WEIGHTS.counter, headline, details);
@@ -162,6 +162,19 @@ export function createEngine(data) {
 
     const score = round1(factors.reduce((s, f) => s + f.points, 0));
     return { heroId, score, factors };
+  }
+
+  // A likely reason `w` beats `l`, from roles and play styles (the stat sites only give the rating).
+  function matchupWhy(w, l) {
+    if (!w?.style || !l?.style) return "";
+    const s = w.style, t = l.style;
+    if (s.dive >= 70 && l.role === "support" && t.dive < 60) return `Likely because ${w.name} can jump straight onto ${l.name}, who has low health and can't fight back well alone.`;
+    if (s.dive >= 70 && t.dive < 50 && l.role !== "tank") return `Likely because ${w.name} can reach ${l.name} quickly and ${l.name} has little way to escape.`;
+    if (s.poke >= 70 && t.poke < 50) return `Likely because ${w.name} can chip ${l.name} from range before ${l.name} gets close.`;
+    if (s.rush >= 70 && t.poke >= 70 && t.rush < 50) return `Likely because ${w.name} closes the gap and fights up close, where ${l.name} is weakest.`;
+    if (l.role === "tank" && w.role !== "tank") return `Likely because ${w.name}'s kit punishes big targets or shuts down ${l.name}'s main tool.`;
+    if (t.dive >= 70 && w.style.rush >= 60) return `Likely because ${l.name} likes to dive in, and ${w.name} wins the close-range fight that follows.`;
+    return "";
   }
 
   const DOES = { poke: "fights from range", rush: "brawls up close", dive: "jumps onto targets" };
@@ -213,16 +226,17 @@ export function createEngine(data) {
   /**
    * Grade a pick within a ranked list. Uses the better of two views:
    *  - gap: how far below the best pick it is, relative to best-vs-worst spread
-   *  - place: #1 is always an A, #2 at least a B, #3 at least a C (when there are 4+ options)
+   *  - place: #1 is always an S, #2 at least a B, #3 at least a C (when there are 4+ options)
    */
-  const GRADES = ["A", "B", "C", "D", "F"];
+  const GRADES = ["S", "A", "B", "C", "D", "F"];
   function gradeRanked(ranked, heroId) {
     const best = ranked[0], worst = ranked[ranked.length - 1];
     const idx = ranked.findIndex((r) => r.heroId === heroId);
     if (idx < 0) return "F";
+    if (idx === 0 || ranked[idx].score >= best.score) return "S"; // the top answer
     const r = (best.score - ranked[idx].score) / Math.max(1, best.score - worst.score);
-    const gapG = r <= 0.1 ? 0 : r <= 0.25 ? 1 : r <= 0.45 ? 2 : r <= 0.65 ? 3 : 4;
-    const placeG = idx === 0 ? 0 : ranked.length >= 4 && idx <= 2 ? idx : 4;
+    const gapG = r <= 0.1 ? 1 : r <= 0.25 ? 2 : r <= 0.45 ? 3 : r <= 0.65 ? 4 : 5;
+    const placeG = ranked.length >= 4 && idx <= 2 ? idx + 1 : 5; // #2 at least B, #3 at least C
     return GRADES[Math.min(gapG, placeG)];
   }
 

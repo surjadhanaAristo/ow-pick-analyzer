@@ -190,7 +190,7 @@ export const sfx = {
   tab: () => !muted && wood(780, { vol: 0.13 }),
   grade(g) {
     if (muted) return;
-    if (g === "A") [N.F3, N.A3, N.C4, N.F4].forEach((f, i) => pluck(f * 2, { at: i * 0.075, vol: 0.24, pan: -0.3 + i * 0.2 }));
+    if (g === "S" || g === "A") [N.F3, N.A3, N.C4, N.F4].forEach((f, i) => pluck(f * 2, { at: i * 0.075, vol: 0.24, pan: -0.3 + i * 0.2 }));
     else if (g === "B") [N.F4, N.A4].forEach((f, i) => pluck(f, { at: i * 0.09, vol: 0.24 }));
     else if (g === "C") pluck(N.D4, { vol: 0.24 });
     else [N.A3, N.F3].forEach((f, i) => pluck(f, { at: i * 0.14, vol: 0.26, bright: 0.2 }));

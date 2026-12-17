@@ -30,6 +30,9 @@ export function enhanceSelect(sel, { onOpen } = {}) {
   list.setAttribute("role", "listbox");
   sel.after(root);
   root.append(btn, sel); // button first so clicking the <label> text opens it
+  // Clean up lists left behind by dropdowns that were re-rendered away.
+  document.querySelectorAll(".fsel-list").forEach((l) => l._owner && !l._owner.isConnected && l.remove());
+  list._owner = root;
   document.body.append(list); // lives on <body> so panels with overflow:hidden never clip it
   sel.classList.add("fsel-native");
   sel.tabIndex = -1;
