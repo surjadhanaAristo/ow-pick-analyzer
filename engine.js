@@ -150,7 +150,8 @@ export function createEngine(data) {
 
   /** Rank every hero of a role (or from a pool) for the given context. */
   function rankHeroes(ctx, { role = null, pool = null } = {}) {
-    const taken = new Set([...(ctx.allies || []), ...(ctx.enemies || [])].filter(Boolean));
+    // You can't pick a hero a teammate has, but you can mirror an enemy hero.
+    const taken = new Set((ctx.allies || []).filter(Boolean));
     return data.heroes
       .filter((h) => (!role || h.role === role) && (!pool || pool.includes(h.id)) && !taken.has(h.id))
       .map((h) => scoreHero(h.id, ctx))

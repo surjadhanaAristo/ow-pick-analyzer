@@ -171,7 +171,7 @@ function openPicker(role, current, taken, onPick) {
     grid.innerHTML = "";
     const q = search.value.trim().toLowerCase();
     byRole(role).filter((h) => !q || h.name.toLowerCase().includes(q)).forEach((h, i) => {
-      const b = el("button", { className: (taken.has(h.id) ? "taken" : "") + (h.id === current ? " current" : ""), style: `--i:${i}`, title: taken.has(h.id) ? "Already picked in this match" : "" }, portrait(h.id), h.name);
+      const b = el("button", { className: (taken.has(h.id) ? "taken" : "") + (h.id === current ? " current" : ""), style: `--i:${i}`, title: taken.has(h.id) ? "Already on this team" : "" }, portrait(h.id), h.name);
       b.onclick = () => { sfx.select(); onPick(h.id); close(); };
       grid.append(b);
     });
@@ -210,16 +210,17 @@ function slotButton(role, value, taken, onPick, popped) {
 }
 function renderSlots(popped = null) {
   const youIndex = ROLE_SLOTS.indexOf($("c-role").value);
-  const taken = new Set([...Object.values(custom.allies), ...Object.values(custom.enemies)].filter(Boolean));
+  const allyTaken = new Set(Object.entries(custom.allies).filter(([i, v]) => v && +i !== youIndex).map(([, v]) => v));
+  const enemyTaken = new Set(Object.values(custom.enemies).filter(Boolean));
   const allies = $("c-allies"), enemies = $("c-enemies");
   allies.innerHTML = enemies.innerHTML = "";
   ROLE_SLOTS.forEach((role, i) => {
     if (i === youIndex) {
       allies.append(el("div", { className: "slot you" }, el("div", { className: "portrait", textContent: "?" }), el("span", { className: "slot-name", textContent: "You" }), el("span", { className: "role-tag", textContent: ROLE_LABEL[role] })));
     } else {
-      allies.append(slotButton(role, custom.allies[i], taken, (x) => { custom.allies[i] = x; saveCustom(); renderSlots("a" + i); renderCustom(); }, popped === "a" + i));
+      allies.append(slotButton(role, custom.allies[i], allyTaken, (x) => { custom.allies[i] = x; saveCustom(); renderSlots("a" + i); renderCustom(); }, popped === "a" + i));
     }
-    enemies.append(slotButton(role, custom.enemies[i], taken, (x) => { custom.enemies[i] = x; saveCustom(); renderSlots("e" + i); renderCustom(); }, popped === "e" + i));
+    enemies.append(slotButton(role, custom.enemies[i], enemyTaken, (x) => { custom.enemies[i] = x; saveCustom(); renderSlots("e" + i); renderCustom(); }, popped === "e" + i));
   });
 }
 function customCtx() {
@@ -288,15 +289,28 @@ function newRound(quiet = false) {
   const m = pick(data.maps);
   const side = SIDED.has(m.mode) ? pick(["attack", "defense"]) : null;
   setBackdrop(m.id);
-  const used = new Set();
-  const draw = (r) => { const h = pick(byRole(r).filter((x) => !used.has(x.id))); used.add(h.id); return h.id; };
-  const youIndex = ROLE_SLOTS.indexOf(role);
-  const allies = ROLE_SLOTS.map((r, i) => (i === youIndex ? null : draw(r)));
-  const enemies = ROLE_SLOTS.map((r) => draw(r));
-  const ctx = { rank: $("rank").value, mapId: m.id, side, allies: allies.filter(Boolean), enemies };
+  // Each team has unique heroes, but the enemy team may mirror yours (as in the real game).
+  // Teammates avoid heroes from your pool when possible, so they don't take your picks.
   const poolIds = pools[activePool] || [];
-  let options = byRole(role).filter((h) => !used.has(h.id) && (!$("g-pool").checked || poolIds.includes(h.id))).map((h) => h.id);
-  if (options.length < 2) options = byRole(role).filter((h) => !used.has(h.id)).map((h) => h.id);
+  const drawTeam = (avoid = new Set()) => {
+    const used = new Set();
+    return (r) => {
+      const free = byRole(r).filter((x) => !used.has(x.id));
+      const preferred = free.filter((x) => !avoid.has(x.id));
+      const h = pick(preferred.length ? preferred : free);
+      used.add(h.id);
+      return h.id;
+    };
+  };
+  const youIndex = ROLE_SLOTS.indexOf(role);
+  const drawAlly = drawTeam(new Set(poolIds));
+  const allies = ROLE_SLOTS.map((r, i) => (i === youIndex ? null : drawAlly(r)));
+  const drawEnemy = drawTeam();
+  const enemies = ROLE_SLOTS.map((r) => drawEnemy(r));
+  const ctx = { rank: $("rank").value, mapId: m.id, side, allies: allies.filter(Boolean), enemies };
+  const teammates = new Set(ctx.allies);
+  let options = byRole(role).filter((h) => !teammates.has(h.id) && (!$("g-pool").checked || poolIds.includes(h.id))).map((h) => h.id);
+  if (options.length < 2) options = byRole(role).filter((h) => !teammates.has(h.id)).map((h) => h.id);
   const ranked = E.rankHeroes(ctx, { role }).filter((r) => options.includes(r.heroId));
   let choices = shuffle(options).slice(0, diff.choices);
   if (!choices.includes(ranked[0].heroId)) choices[0] = ranked[0].heroId; // the best answer is always offered
