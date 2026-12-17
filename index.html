@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overwatch Pick Analyzer</title>
+<meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded. Dark game-style interface with hero cards, grades and streaks.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Pick <span>Analyzer</span></h1>
+  <nav>
+    <button data-tab="custom" class="active">Custom</button>
+    <button data-tab="challenge">Challenge</button>
+    <button data-tab="pools">My pools</button>
+  </nav>
+  <label class="rank">Rank
+    <select id="rank"></select>
+  </label>
+</header>
+
+<main>
+  <!-- CUSTOM MODE -->
+  <section id="tab-custom" class="tab active">
+    <div class="setup">
+      <div class="row">
+        <label>Map <select id="c-map"></select></label>
+        <label>Side <select id="c-side"><option value="attack">Attack</option><option value="defense">Defense</option></select></label>
+        <label>I'm playing <select id="c-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
+        <label>Pool <select id="c-pool"></select></label>
+      </div>
+      <div class="teams">
+        <div class="team ally"><h3>Your team</h3><div id="c-allies"></div></div>
+        <div class="team enemy"><h3>Enemy team</h3><div id="c-enemies"></div></div>
+      </div>
+    </div>
+    <div class="results">
+      <h2>Your best picks</h2>
+      <p class="hint" id="c-hint"></p>
+      <div id="c-results"></div>
+      <h2>Best overall (any hero)</h2>
+      <div id="c-best"></div>
+    </div>
+  </section>
+
+  <!-- CHALLENGE MODE -->
+  <section id="tab-challenge" class="tab">
+    <div class="row">
+      <label>Role <select id="g-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
+      <label>Difficulty <select id="g-diff">
+        <option value="easy">Easy (4 choices)</option>
+        <option value="normal" selected>Normal (8 choices)</option>
+        <option value="hard">Hard (every hero)</option>
+      </select></label>
+      <label class="check"><input type="checkbox" id="g-pool"> Only heroes from my pool</label>
+      <button id="g-new" class="primary">New round</button>
+    </div>
+    <div class="scoreboard">
+      <div><b id="g-score">0</b><span>Score</span></div>
+      <div><b id="g-streak">0</b><span>Streak</span></div>
+      <div><b id="g-best">0</b><span>Best streak</span></div>
+      <div><b id="g-rounds">0</b><span>Rounds</span></div>
+    </div>
+    <div id="g-round"></div>
+  </section>
+
+  <!-- POOLS -->
+  <section id="tab-pools" class="tab">
+    <div class="row">
+      <label>Pool <select id="p-select"></select></label>
+      <label>Name <input id="p-name" placeholder="e.g. a friend's name"></label>
+      <button id="p-new">New pool</button>
+      <button id="p-rename">Rename current</button>
+      <button id="p-all">Select all</button>
+      <button id="p-clear">Clear all</button>
+      <button id="p-delete" class="danger">Delete</button>
+    </div>
+    <p class="hint" id="p-msg"></p>
+    <p class="hint">Click heroes to add or remove them. Pools are saved in this browser.</p>
+    <div id="p-grid"></div>
+  </section>
+</main>
+
+<footer id="footer"></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
