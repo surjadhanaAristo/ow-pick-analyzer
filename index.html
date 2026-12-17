@@ -4,42 +4,51 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overwatch Pick Analyzer</title>
-<meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded. Dark game-style interface with hero cards, grades and streaks.">
+<meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
+
 <header>
   <h1>Pick <span>Analyzer</span></h1>
   <nav>
+    <span class="pill"></span>
     <button data-tab="custom" class="active">Custom</button>
     <button data-tab="challenge">Challenge</button>
     <button data-tab="pools">My pools</button>
   </nav>
-  <label class="rank">Rank
-    <select id="rank"></select>
-  </label>
+  <div class="header-right">
+    <label>Rank <select id="rank"></select></label>
+    <button id="sound" class="icon-btn" aria-label="Toggle sound"></button>
+  </div>
 </header>
 
 <main>
   <!-- CUSTOM MODE -->
   <section id="tab-custom" class="tab active">
-    <div class="setup">
-      <div class="row">
+    <div class="panel map-banner">
+      <div>
+        <div class="big" id="c-title"></div>
+        <div class="tags" id="c-tags"></div>
+      </div>
+      <div class="ctrls">
         <label>Map <select id="c-map"></select></label>
         <label>Side <select id="c-side"><option value="attack">Attack</option><option value="defense">Defense</option></select></label>
         <label>I'm playing <select id="c-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
         <label>Pool <select id="c-pool"></select></label>
       </div>
-      <div class="teams">
-        <div class="team ally"><h3>Your team</h3><div id="c-allies"></div></div>
-        <div class="team enemy"><h3>Enemy team</h3><div id="c-enemies"></div></div>
-      </div>
+    </div>
+    <div class="teams">
+      <div class="panel team ally"><h3>Your team</h3><div id="c-allies"></div></div>
+      <div class="panel team enemy"><h3>Enemy team</h3><div id="c-enemies"></div></div>
     </div>
     <div class="results">
-      <h2>Your best picks</h2>
+      <h2>Your <span>best picks</span></h2>
       <p class="hint" id="c-hint"></p>
       <div id="c-results"></div>
-      <h2>Best overall (any hero)</h2>
+      <h2>Best <span>overall</span></h2>
+      <p class="hint">Top 3 for your role from every hero, in case your pool is missing a great answer.</p>
       <div id="c-best"></div>
     </div>
   </section>
@@ -57,10 +66,10 @@
       <button id="g-new" class="primary">New round</button>
     </div>
     <div class="scoreboard">
-      <div><b id="g-score">0</b><span>Score</span></div>
-      <div><b id="g-streak">0</b><span>Streak</span></div>
-      <div><b id="g-best">0</b><span>Best streak</span></div>
-      <div><b id="g-rounds">0</b><span>Rounds</span></div>
+      <div class="panel"><b id="g-score">0</b><span>Score</span></div>
+      <div class="panel" id="g-streak-box"><b id="g-streak">0</b><span>Streak</span></div>
+      <div class="panel"><b id="g-best">0</b><span>Best streak</span></div>
+      <div class="panel"><b id="g-rounds">0</b><span>Rounds</span></div>
     </div>
     <div id="g-round"></div>
   </section>
