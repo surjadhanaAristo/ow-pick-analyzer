@@ -26,6 +26,7 @@ const store = {
 };
 
 const data = await (await fetch("data/ow-data.json")).json();
+const mapImages = await fetch("data/map-images.json").then((r) => r.json()).catch(() => ({}));
 const E = createEngine(data);
 const heroes = data.heroes;
 const byRole = (role) => heroes.filter((h) => h.role === role).sort((a, b) => a.name.localeCompare(b.name));
@@ -41,6 +42,41 @@ function portrait(id) {
   const img = el("img", { className: "portrait", src: h.portrait, alt: h.name, loading: "lazy" });
   img.onerror = () => img.replaceWith(badge()); // falls back if the image is blocked
   return img;
+}
+
+// ---------- map pictures (crossfading slideshow inside a banner) ----------
+const sized = (u) => u + "/revision/latest/scale-to-width-down/1280";
+let slideTimers = new Map();
+function mountMapArt(banner, mapId) {
+  banner.querySelector(".map-art")?.remove();
+  banner.querySelector(".thumbs")?.remove();
+  clearInterval(slideTimers.get(banner));
+  const urls = mapImages[mapId] || [];
+  if (!urls.length) return;
+  const art = el("div", { className: "map-art" });
+  const imgs = urls.map((u, i) => {
+    const img = el("img", { src: sized(u), alt: "", referrerPolicy: "no-referrer", className: i === 0 ? "on" : "" });
+    img.onerror = () => img.remove();
+    return img;
+  });
+  art.append(...imgs);
+  banner.prepend(art);
+  let cur = 0;
+  const show = (i) => {
+    cur = i;
+    imgs.forEach((im, k) => im.classList.toggle("on", k === i));
+    thumbs.querySelectorAll("button").forEach((b, k) => b.classList.toggle("on", k === i));
+  };
+  const thumbs = el("div", { className: "thumbs" }, urls.map((u, i) => {
+    const b = el("button", { className: i === 0 ? "on" : "", ariaLabel: `Map picture ${i + 1}` },
+      el("img", { src: sized(u), alt: "", referrerPolicy: "no-referrer", loading: "lazy" }));
+    b.onclick = () => { sfx.click(); show(i); clearInterval(slideTimers.get(banner)); };
+    return b;
+  }));
+  if (urls.length > 1) {
+    banner.append(thumbs);
+    slideTimers.set(banner, setInterval(() => show((cur + 1) % urls.length), 6000));
+  }
 }
 
 // ---------- header: tabs, rank, sound, footer ----------
@@ -73,7 +109,7 @@ soundBtn.onclick = () => { setMuted(!isMuted()); paintSound(); sfx.select(); };
 paintSound();
 
 $("footer").innerHTML = `Data snapshot ${data.meta.builtAt}. Win, pick and ban rates: <a href="${data.meta.sources[0]}" target="_blank" rel="noopener">Blizzard hero stats</a> (Competitive, PC, Americas).
-  Counters, duos and play style: <a href="${data.meta.sources[1]}" target="_blank" rel="noopener">Counterwatch</a>.<br>Attack/defense advice is a rule of thumb, not stats. Map backdrops are original color paintings. Not affiliated with Blizzard.`;
+  Counters, duos and play style: <a href="${data.meta.sources[1]}" target="_blank" rel="noopener">Counterwatch</a>.<br>Attack/defense advice is a rule of thumb, not stats. Map pictures from the <a href="https://overwatch.fandom.com/" target="_blank" rel="noopener">Overwatch Wiki</a>. Not affiliated with Blizzard.`;
 
 // Soft click on every button and select.
 document.addEventListener("pointerdown", (e) => { if (e.target.closest("select")) sfx.click(); });
@@ -238,6 +274,7 @@ function renderCustom(animateTitle = true) {
   $("c-side").disabled = !SIDED.has(m.mode);
   if (lastMap !== m.id) {
     setBackdrop(m.id);
+    mountMapArt(document.querySelector("#tab-custom .map-banner"), m.id);
     const t = $("c-title");
     t.textContent = m.name;
     if (animateTitle) { t.classList.remove("swap"); void t.offsetWidth; t.classList.add("swap"); }
@@ -325,7 +362,9 @@ function newRound(quiet = false) {
   const tags = el("div", { className: "tags" }, el("span", { className: "tag", textContent: m.mode }),
     side ? el("span", { className: "tag " + side, textContent: side === "attack" ? "Attacking" : "Defending" }) : null,
     el("span", { className: "tag", textContent: ctx.rank === "All" ? "All ranks" : ctx.rank }));
-  root.append(el("div", { className: "panel map-banner" }, el("div", {}, el("div", { className: "big swap", textContent: m.name }), tags)));
+  const banner = el("div", { className: "panel map-banner" }, el("div", { className: "banner-text" }, el("div", { className: "big swap", textContent: m.name }), tags));
+  root.append(banner);
+  mountMapArt(banner, m.id);
   root.append(el("div", { className: "lineups" },
     el("div", { className: "panel lineup ally" }, el("h3", { textContent: "Your team" }), minis(allies)),
     el("div", { className: "panel lineup enemy" }, el("h3", { textContent: "Enemy team" }), minis(enemies))));
@@ -339,10 +378,15 @@ function newRound(quiet = false) {
     grid.append(b);
   });
   root.append(grid);
+  roundState = "picking";
   if (!quiet) sfx.open();
 }
 
+let roundState = "idle"; // "picking" | "revealed"
 function reveal(id, ctx, role, choices, diff, grid) {
+  if (roundState !== "picking") return; // ignore repeat clicks / key presses
+  roundState = "revealed";
+  grid.querySelectorAll("button").forEach((b) => { b.disabled = true; b.blur(); });
   const ranked = E.rankHeroes(ctx, { role }).filter((r) => choices.includes(r.heroId));
   const best = ranked[0], worst = ranked[ranked.length - 1];
   const mine = ranked.find((r) => r.heroId === id);
@@ -366,15 +410,15 @@ function reveal(id, ctx, role, choices, diff, grid) {
   const verdict = el("div", { className: "panel verdict shake" }, el("div", { className: "grade " + grade, textContent: grade }),
     el("div", {}, el("div", { className: "title", textContent: `${E.hero[id].name}: #${pos} of ${ranked.length} · +${pts} points` }),
       el("div", { className: "hint", textContent: id === best.heroId ? "That's the best pick here. Nice read!" : `Best pick was ${E.hero[best.heroId].name} (${best.score > 0 ? "+" : ""}${best.score} vs your ${mine.score > 0 ? "+" : ""}${mine.score}).` })));
-  const next = el("button", { className: "primary", textContent: "Next round" });
-  next.onclick = () => { sfx.click(); newRound(); scrollTo({ top: 0, behavior: "smooth" }); };
+  const next = el("button", { className: "primary next-btn", textContent: "Next round" });
+  next.onclick = goNext;
+  verdict.append(el("div", { className: "next-wrap" }, next, el("div", { className: "kbd-hint", textContent: "or press Space" })));
   const rest = [
     el("div", { className: "section-label", textContent: "Your pick" }), resultCard(mine, { open: true, grade, max }),
     id !== best.heroId ? el("div", { className: "section-label", textContent: "Best pick" }) : null,
     id !== best.heroId ? resultCard(best, { open: true, grade: "A", i: 1, max }) : null,
     el("div", { className: "section-label", textContent: "All choices ranked" }),
     ...ranked.map((r, i) => resultCard(r, { i: i + 2, max })),
-    el("div", { style: "margin-top:14px" }, next),
   ].filter(Boolean);
   root.append(verdict, ...rest);
 
@@ -387,7 +431,15 @@ function reveal(id, ctx, role, choices, diff, grid) {
   }, 120);
   verdict.scrollIntoView({ behavior: "smooth", block: "center" });
 }
+function goNext() { sfx.click(); newRound(); scrollTo({ top: 0, behavior: "smooth" }); }
 $("g-new").onclick = () => { sfx.click(); newRound(); };
+// Space (or Enter) starts the next round once a pick is revealed.
+addEventListener("keydown", (e) => {
+  if (!$("tab-challenge").classList.contains("active") || document.querySelector(".modal")) return;
+  if (e.target.matches?.("input, select, textarea")) return;
+  if ((e.code === "Space" || e.key === "Enter") && roundState === "revealed") { e.preventDefault(); goNext(); }
+  else if (e.code === "Space" && roundState === "picking") e.preventDefault(); // never re-trigger a focused hero
+});
 document.querySelector('[data-tab="challenge"]').addEventListener("click", () => setBackdrop($("g-round").dataset.map || mapSelect.value));
 document.querySelector('[data-tab="custom"]').addEventListener("click", () => { lastMap = null; renderCustom(); });
 
