@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overwatch Pick Analyzer</title>
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
@@ -16,6 +16,7 @@
     <span class="pill"></span>
     <button data-tab="custom" class="active">Custom</button>
     <button data-tab="challenge">Challenge</button>
+    <button data-tab="daily">Daily</button>
     <button data-tab="report">Pool report</button>
     <button data-tab="heroes">Heroes</button>
     <button data-tab="pools">My pools</button>
@@ -34,6 +35,7 @@
       <div class="banner-text">
         <div class="big" id="c-title"></div>
         <div class="tags" id="c-tags"></div>
+        <div id="c-obj"></div>
       </div>
       <div class="ctrls">
         <label>Map <select id="c-map"></select></label>
@@ -65,7 +67,6 @@
     <div class="row">
       <label>Mode <select id="g-mode">
         <option value="endless">Endless</option>
-        <option value="daily">Daily challenge (5 rounds)</option>
         <option value="timed">Timed (15s per pick)</option>
       </select></label>
       <label>Role <select id="g-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
@@ -76,11 +77,12 @@
       </select></label>
       <label class="check"><input type="checkbox" id="g-pool"> Only heroes from my pool</label>
       <button id="g-new" class="primary">New round</button>
+      <button id="g-restart" title="Reset score, streak and rounds">Restart run</button>
     </div>
     <div class="scoreboard">
       <div class="panel"><b id="g-score">0</b><span>Score</span></div>
       <div class="panel" id="g-streak-box"><b id="g-streak">0</b><span>Streak</span></div>
-      <div class="panel"><b id="g-best">0</b><span>Best streak</span></div>
+      <div class="panel"><b id="g-best">0</b><span>Best streak ever</span></div>
       <div class="panel"><b id="g-rounds">0</b><span>Rounds</span></div>
     </div>
     <div id="g-round"></div>
@@ -88,6 +90,20 @@
       <summary>Recent rounds</summary>
       <div id="g-history"></div>
     </details>
+  </section>
+
+  <!-- DAILY CHALLENGE -->
+  <section id="tab-daily" class="tab">
+    <div class="row">
+      <label>Role <select id="d-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
+      <p class="hint daily-rules">5 rounds, the same for everyone today. Always <b>All ranks</b> and <b>Normal</b> (8 choices), so your rank setting doesn't change it. Resets at midnight.</p>
+    </div>
+    <div class="scoreboard daily-board">
+      <div class="panel"><b id="d-round-no">1 / 5</b><span>Round</span></div>
+      <div class="panel"><b id="d-points">0</b><span>Points today</span></div>
+      <div class="panel wide"><div id="d-grades" class="daily-grades mini-grades"></div><span>Your grades</span></div>
+    </div>
+    <div id="d-round"></div>
   </section>
 
   <!-- POOL REPORT -->
@@ -132,6 +148,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

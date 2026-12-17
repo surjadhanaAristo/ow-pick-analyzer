@@ -100,43 +100,63 @@ function audio() {
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
 }
-function tone(freq, { at = 0, dur = 0.18, type = "sine", vol = 0.12, slide = 0 } = {}) {
-  const a = audio(), t = a.currentTime + at;
-  const o = a.createOscillator(), g = a.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, t);
-  if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.015);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(a.destination);
-  o.start(t); o.stop(t + dur + 0.05);
+let bus = null;
+// Warm master bus: low-pass + soft feedback echo, so everything sounds muffled and roomy.
+function out() {
+  const a = audio();
+  if (bus) return bus;
+  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1800; lp.Q.value = 0.4;
+  const master = a.createGain(); master.gain.value = 0.9;
+  const dl = a.createDelay(); dl.delayTime.value = 0.13;
+  const fb = a.createGain(); fb.gain.value = 0.22;
+  const wet = a.createGain(); wet.gain.value = 0.25;
+  lp.connect(master); lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(master);
+  master.connect(a.destination);
+  return (bus = lp);
 }
-function noise({ dur = 0.25, vol = 0.05, from = 400, to = 2400 } = {}) {
+// Soft mallet tone: sine fundamental + quiet octave, gentle attack, long rounded tail.
+function tone(freq, { at = 0, dur = 0.35, vol = 0.08, slide = 0, attack = 0.02 } = {}) {
+  const a = audio(), t = a.currentTime + at, dest = out();
+  const g = a.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  g.connect(dest);
+  [[1, 1], [2, 0.18]].forEach(([m, v]) => {
+    const o = a.createOscillator(), og = a.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(freq * m, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(freq * m * slide, t + dur);
+    og.gain.value = v; o.connect(og).connect(g);
+    o.start(t); o.stop(t + dur + 0.05);
+  });
+}
+// Soft paper/cloth rustle.
+function rustle({ dur = 0.2, vol = 0.025 } = {}) {
   const a = audio(), t = a.currentTime;
   const buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate);
   const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  for (let i = 0; i < d.length; i++) { const x = i / d.length; d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * x); }
   const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-  src.buffer = buf; f.type = "bandpass"; f.Q.value = 1.2;
-  f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  src.buffer = buf; f.type = "lowpass"; f.frequency.value = 900;
   g.gain.value = vol;
-  src.connect(f).connect(g).connect(a.destination);
+  src.connect(f).connect(g).connect(out());
   src.start(t);
 }
 
+// Notes from a warm pentatonic scale (F major-ish, low register).
+const N = { F3: 174.6, A3: 220, C4: 261.6, D4: 293.7, F4: 349.2, G4: 392, A4: 440, C5: 523.3 };
 export const sfx = {
-  click: () => !muted && tone(660, { dur: 0.06, type: "triangle", vol: 0.06 }),
-  hover: () => !muted && tone(1200, { dur: 0.03, type: "sine", vol: 0.015 }),
-  open: () => !muted && noise({ dur: 0.22, vol: 0.05 }),
-  select: () => { if (muted) return; tone(523, { dur: 0.12, type: "triangle" }); tone(784, { at: 0.07, dur: 0.18, type: "triangle" }); },
-  tab: () => !muted && tone(440, { dur: 0.09, type: "sine", vol: 0.07, slide: 1.5 }),
+  click: () => !muted && tone(N.C4, { dur: 0.16, vol: 0.05, attack: 0.008 }),
+  hover: () => {},
+  open: () => !muted && rustle(),
+  select: () => { if (muted) return; tone(N.F4, { dur: 0.4, vol: 0.06 }); tone(N.A4, { at: 0.09, dur: 0.5, vol: 0.05 }); },
+  tab: () => !muted && tone(N.D4, { dur: 0.22, vol: 0.045, attack: 0.01 }),
   grade(g) {
     if (muted) return;
-    if (g === "A") [523, 659, 784, 1047].forEach((f, i) => tone(f, { at: i * 0.08, dur: 0.35, type: "triangle", vol: 0.1 }));
-    else if (g === "B") [523, 784].forEach((f, i) => tone(f, { at: i * 0.1, dur: 0.3, type: "triangle", vol: 0.1 }));
-    else if (g === "C") tone(440, { dur: 0.3, type: "triangle", vol: 0.1 });
-    else { tone(220, { dur: 0.45, type: "sine", vol: 0.14, slide: 0.6 }); tone(165, { at: 0.12, dur: 0.45, type: "sine", vol: 0.1, slide: 0.6 }); }
-    noise({ dur: 0.18, vol: 0.06, from: 200, to: 120 });
+    if (g === "A") [N.F4, N.A4, N.C5].forEach((f, i) => tone(f, { at: i * 0.12, dur: 0.9, vol: 0.06 }));
+    else if (g === "B") [N.F4, N.A4].forEach((f, i) => tone(f, { at: i * 0.13, dur: 0.7, vol: 0.06 }));
+    else if (g === "C") tone(N.D4, { dur: 0.6, vol: 0.06 });
+    else [N.A3, N.F3].forEach((f, i) => tone(f, { at: i * 0.16, dur: 0.8, vol: 0.07 }));
   },
-  streak: () => { if (muted) return; [880, 1175, 1568].forEach((f, i) => tone(f, { at: i * 0.06, dur: 0.25, type: "sine", vol: 0.06 })); },
+  streak: () => { if (muted) return; [N.C5, N.A4, N.C5].forEach((f, i) => tone(f, { at: i * 0.1, dur: 0.6, vol: 0.035 })); },
 };

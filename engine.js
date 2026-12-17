@@ -19,6 +19,19 @@ const LABEL_TEXT = {
   "Mixed threat": "threatens in both duels and teamfights",
 };
 
+const MODE_NOTE = {
+  Control: "Control points are small and fights never stop, which rewards brawling and sustain.",
+  Escort: "Escort fights happen around the payload and tight chokepoints, so holding angles and breaking chokes both matter.",
+  Hybrid: "Hybrid starts with a point capture and then turns into a payload push through chokes.",
+  Push: "Push maps are long and open with lots of rotating, which rewards mobility and range.",
+  Flashpoint: "Flashpoint points are spread far apart, so heroes who rotate fast and take quick fights do well.",
+};
+const STYLE_TEXT = {
+  poke: "Poke means fighting from range and chipping enemies before they can engage.",
+  rush: "Rush means walking in together and brawling up close.",
+  dive: "Dive means jumping onto isolated targets, often the backline, all at once.",
+};
+
 const round1 = (x) => Math.round(x * 10) / 10;
 const signed = (x) => (x > 0 ? "+" : "") + round1(x);
 
@@ -58,8 +71,10 @@ export function createEngine(data) {
   function scoreHero(heroId, ctx) {
     const h = hero[heroId];
     const factors = [];
-    const add = (key, points, text) =>
-      factors.push({ key, points: round1(points), tone: points > 0.5 ? "good" : points < -0.5 ? "bad" : "neutral", text });
+    // Each factor has a short bold headline plus detail bullets. `text` keeps a one-line version.
+    const add = (key, points, headline, details = []) =>
+      factors.push({ key, points: round1(points), tone: points > 0.5 ? "good" : points < -0.5 ? "bad" : "neutral",
+        headline, details, text: [headline + ".", ...details].join(" ").replace(/\*\*/g, "") });
 
     // 1. Strength at this rank
     const tierStats = data.stats.byTier[ctx.rank] || data.stats.byTier.All;
@@ -67,12 +82,14 @@ export function createEngine(data) {
     const st = tierStats[heroId];
     if (st) {
       const rankLabel = ctx.rank === "All" ? "across all ranks" : `in ${ctx.rank}`;
-      let text = `${h.name} wins ${st.win}% of games ${rankLabel} (50% is average).`;
+      const d = st.win - 50;
+      const headline = d >= 2 ? `Strong ${rankLabel}` : d >= 0.5 ? `Slightly above average ${rankLabel}` : d > -0.5 ? `About average ${rankLabel}` : d > -2 ? `Slightly below average ${rankLabel}` : `Struggles ${rankLabel}`;
+      const details = [`Wins **${st.win}%** of games ${rankLabel}. 50% is even, so every point above or below it is a real edge or handicap.`];
+      if (st.pick != null) details.push(`Picked in ${st.pick}% of games${st.ban ? ` and banned in ${st.ban}%` : ""}, so ${st.pick >= 10 ? "you'll see this hero often and the numbers are reliable" : st.pick >= 3 ? "there's a healthy sample behind the numbers" : "it's a niche pick and the win rate can swing more"}.`);
       const shift = st.win - allStats.win;
-      if (ctx.rank !== "All" && Math.abs(shift) >= 1.5) {
-        text += ` That is ${signed(shift)} points vs all ranks combined, likely because ${rankReason(h, shift, ctx.rank)}`;
-      }
-      add("rank", (st.win - 50) * WEIGHTS.rank, text);
+      if (ctx.rank !== "All" && Math.abs(shift) >= 1.5)
+        details.push(`That's **${signed(shift)}** vs all ranks combined, likely because ${rankReason(h, shift, ctx.rank)}`);
+      add("rank", d * WEIGHTS.rank, headline, details);
     }
 
     // 2. Map fit
@@ -80,35 +97,38 @@ export function createEngine(data) {
     const ms = data.stats.byMap[ctx.mapId]?.[heroId];
     if (m && ms && allStats) {
       const d = ms.win - allStats.win;
-      const text = Math.abs(d) < 1
-        ? `Plays about the same on ${m.name} as on other maps.`
-        : `${d > 0 ? "Better" : "Worse"} on ${m.name} than usual: ${ms.win}% win rate here vs ${allStats.win}% on all maps.`;
-      add("map", d * WEIGHTS.map, text);
+      const headline = d >= 2 ? `Great map for ${h.name}` : d >= 1 ? `Good map for ${h.name}` : d > -1 ? `The map barely matters here` : d > -2 ? `Weaker map for ${h.name}` : `Bad map for ${h.name}`;
+      const details = [`**${ms.win}%** win rate on ${m.name} vs **${allStats.win}%** on all maps (${signed(d)}).`];
+      if (Math.abs(d) >= 1 && MODE_NOTE[m.mode]) details.push(`${MODE_NOTE[m.mode]} ${styleNote(h, m.mode, d > 0)}`);
+      add("map", d * WEIGHTS.map, headline, details);
     }
 
     // 3. Matchups vs the enemy team
     const ups = (ctx.enemies || []).filter(Boolean).map((e) => ({ e, ...matchup(heroId, e) }));
     if (ups.length) {
       const total = ups.reduce((s, u) => s + u.rating, 0);
-      const good = ups.filter((u) => u.rating >= 1.5).sort((a, b) => b.rating - a.rating);
-      const bad = ups.filter((u) => u.rating <= -1.5).sort((a, b) => a.rating - b.rating);
-      const parts = [];
-      if (good.length) parts.push("Strong into " + good.slice(0, 3).map((u) => `${name(u.e)} (${signed(u.rating)}${u.label ? ", " + h.name + " " + (LABEL_TEXT[u.label] || u.label) : ""})`).join(", ") + ".");
-      if (bad.length) parts.push("Weak into " + bad.slice(0, 3).map((u) => `${name(u.e)} (${signed(u.rating)}${u.label ? ", " + name(u.e) + " " + (LABEL_TEXT[u.label] || u.label) : ""})`).join(", ") + ".");
-      if (!parts.length) parts.push("No big counters either way against this enemy team.");
-      add("counters", total * WEIGHTS.counter, parts.join(" "));
+      const good = ups.filter((u) => u.rating >= 1).sort((a, b) => b.rating - a.rating);
+      const bad = ups.filter((u) => u.rating <= -1).sort((a, b) => a.rating - b.rating);
+      const mixed = good.length && bad.length && Math.abs(total) < 3;
+      const headline = mixed ? `Mixed matchups: beats ${name(good[0].e)}, loses to ${name(bad[0].e)}` : total >= 3 ? "Counters the enemy team" : total >= 1 ? "Slight edge in the matchups" : total > -1 ? "Even matchups overall" : total > -3 ? "Slightly countered by the enemy team" : "Hard countered by the enemy team";
+      const details = [];
+      for (const u of good) details.push(`**Strong into ${name(u.e)}** (${signed(u.rating)}): ${h.name} ${u.label ? (LABEL_TEXT[u.label] || u.label.toLowerCase()) + " in this matchup" : "has the upper hand here"}.`);
+      for (const u of bad) details.push(`**Weak into ${name(u.e)}** (${signed(u.rating)}): ${name(u.e)} ${u.label ? (LABEL_TEXT[u.label] || u.label.toLowerCase()) : "has the upper hand"}, so play around them or let a teammate handle them.`);
+      const even = ups.filter((u) => Math.abs(u.rating) < 1).map((u) => name(u.e));
+      if (even.length) details.push(`Even against ${even.join(", ")}.`);
+      add("counters", total * WEIGHTS.counter, headline, details);
     }
 
     // 4. Synergy with teammates
     const allies = (ctx.allies || []).filter((a) => a && a !== heroId);
-    const duos = allies.map((a) => ({ a, win: duo(heroId, a) })).filter((d) => d.win !== null);
+    const duos = allies.map((a) => ({ a, win: duo(heroId, a) })).filter((d) => d.win !== null).sort((x, y) => y.win - x.win);
     if (duos.length) {
       const pts = Math.max(-WEIGHTS.synergyCap, Math.min(WEIGHTS.synergyCap, duos.reduce((s, d) => s + (d.win - 50), 0) * WEIGHTS.synergy));
-      const strong = duos.filter((d) => d.win >= 52);
-      const text = strong.length
-        ? "Pairs well with " + strong.map((d) => `${name(d.a)} (${d.win}% win rate together)`).join(", ") + "."
-        : "Only a small duo bonus with " + duos.map((d) => name(d.a)).join(", ") + ".";
-      add("synergy", pts, text);
+      const top = duos[0];
+      const headline = top.win >= 54 ? `Great duo with ${name(top.a)}` : top.win >= 52 ? `Pairs well with ${name(top.a)}` : "Small duo bonus with your team";
+      const details = duos.map((d) => `**${name(d.a)}**: ${d.win}% win rate when played together${d.win >= 54 ? ", one of their best pairings" : d.win < 50 ? ", a bit below even" : ""}.`);
+      if (pts === WEIGHTS.synergyCap) details.push("Duo bonus is capped so one partner can't outweigh everything else.");
+      add("synergy", pts, headline, details);
     }
 
     // 5. Play style fit with teammates
@@ -116,10 +136,12 @@ export function createEngine(data) {
     if (ts && h.style) {
       const k = lean(ts);
       const fit = (h.style[k] - 60) / 40; // -1.5 .. +1
-      const text = fit >= 0
-        ? `Your team leans ${k}, and ${h.name} fits a ${k} comp (${h.style[k]}/100).`
-        : `Your team leans ${k}, but ${h.name} is a weak fit for ${k} (${h.style[k]}/100).`;
-      add("style", fit * WEIGHTS.style, text);
+      const headline = fit >= 0.5 ? `Fits your team's ${k} style` : fit >= 0 ? `Works with your team's ${k} style` : `Clashes with your team's ${k} style`;
+      const details = [
+        `Your teammates lean **${k}** (poke ${Math.round(ts.poke)}, rush ${Math.round(ts.rush)}, dive ${Math.round(ts.dive)}). ${STYLE_TEXT[k]}`,
+        `${h.name} rates **${h.style[k]}/100** for ${k}${fit < 0 ? `, and is better at ${lean(h.style)}, so they may end up fighting separately from the team` : ", so they can follow the team's plan"}.`,
+      ];
+      add("style", fit * WEIGHTS.style, headline, details);
     }
 
     // 6. Attack / defense rule of thumb (no public stats split by side)
@@ -127,15 +149,24 @@ export function createEngine(data) {
       const s = h.style;
       const v = ctx.side === "defense" ? (s.poke - Math.max(s.dive, s.rush)) / 100 : (Math.max(s.dive, s.rush) - s.poke) / 100;
       if (Math.abs(v) >= 0.2) {
-        const text = ctx.side === "defense"
-          ? (v > 0 ? `On defense, ${h.name}'s poke can hold chokes and high ground.` : `On defense you need to hold space; ${h.name} prefers to engage rather than hold.`)
-          : (v > 0 ? `On attack, ${h.name}'s ${s.dive >= s.rush ? "dive" : "rush"} style helps break into a set-up defense.` : `On attack, ${h.name}'s poke style can stall against a set-up defense.`);
-        add("side", v * WEIGHTS.side * 2, text + " (rule of thumb, not stats)");
+        const headline = ctx.side === "defense" ? (v > 0 ? "Good at holding on defense" : "Less suited to defense") : (v > 0 ? "Good at breaking a defense" : "Can stall on attack");
+        const details = [ctx.side === "defense"
+          ? (v > 0 ? `${h.name}'s poke can hold chokes and high ground while the attackers have to walk in.` : `On defense you need to hold space; ${h.name} prefers to engage rather than hold.`)
+          : (v > 0 ? `${h.name}'s ${s.dive >= s.rush ? "dive" : "rush"} style helps break into a set-up defense.` : `${h.name}'s poke style can stall against a defense that is already set up.`),
+          "This is a rule of thumb, since there are no public stats split by side."];
+        add("side", v * WEIGHTS.side * 2, headline, details);
       }
     }
 
     const score = round1(factors.reduce((s, f) => s + f.points, 0));
     return { heroId, score, factors };
+  }
+
+  function styleNote(h, mode, better) {
+    const s = h.style;
+    if (!s) return "";
+    const k = lean(s);
+    return better ? `${h.name}'s ${k} style is likely a good match for that.` : `${h.name}'s ${k} style likely has a harder time with that.`;
   }
 
   function rankReason(h, shift, rank) {
