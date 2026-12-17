@@ -1,7 +1,7 @@
-import { createEngine } from "./engine.js?v=9";
-import { analyzePool } from "./analysis.js?v=9";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=9";
-import { enhanceAll } from "./select.js?v=9";
+import { createEngine } from "./engine.js?v=10";
+import { analyzePool } from "./analysis.js?v=10";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=10";
+import { enhanceAll } from "./select.js?v=10";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -370,7 +370,7 @@ const game = Object.assign({ score: 0, streak: 0, best: 0, rounds: 0, key: "" },
 let roundHistory = store.get("history", []);
 $("g-role").value = store.get("gRole", "damage"); $("g-diff").value = store.get("gDiff", "normal");
 $("g-mode").value = ["endless", "timed"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
-$("d-role").value = store.get("dRole", "damage");
+$("d-role").value = store.get("dRole", "damage"); $("d-diff").value = store.get("dDiff", "hard");
 const runKey = () => [$("g-mode").value, $("g-role").value, $("g-diff").value, $("g-pool").checked ? activePool : "", $("rank").value].join("|");
 function resetRun() {
   Object.assign(game, { score: 0, streak: 0, rounds: 0, key: runKey() });
@@ -386,7 +386,7 @@ function seeded(str) {
 }
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 function dailyState() {
-  const key = `${todayKey()}|${$("d-role").value}`;
+  const key = `${todayKey()}|${$("d-role").value}|${$("d-diff").value}`;
   const all = store.get("dailies", {});
   const d = all[key] || { key, grades: [], points: 0 };
   return d;
@@ -441,9 +441,9 @@ function newRound(kind = "challenge", quiet = false) {
   const area = AREAS[kind];
   if (!isDaily) stopTimer();
   const role = isDaily ? $("d-role").value : $("g-role").value;
-  const diffKey = isDaily ? "normal" : $("g-diff").value;
+  const diffKey = isDaily ? $("d-diff").value : $("g-diff").value;
   const mode = isDaily ? "daily" : $("g-mode").value;
-  if (isDaily) store.set("dRole", role);
+  if (isDaily) { store.set("dRole", role); store.set("dDiff", diffKey); }
   else {
     store.set("gRole", role); store.set("gDiff", diffKey); store.set("gMode", mode);
     if (game.key !== runKey()) resetRun();
@@ -458,7 +458,7 @@ function newRound(kind = "challenge", quiet = false) {
     daily = dailyState();
     renderDailyBoard(daily);
     if (daily.grades.length >= DAILY_ROUNDS) return renderDailyDone(daily);
-    rand = seeded(`${daily.key}|normal|${daily.grades.length}`);
+    rand = seeded(`${daily.key}|${daily.grades.length}`);
   }
   const rpick = (arr) => arr[Math.floor(rand() * arr.length)];
   const rshuffle = (arr) => arr.map((x) => [rand(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
@@ -500,6 +500,7 @@ function newRound(kind = "challenge", quiet = false) {
     : el("div", { className: "mini you", style: `--i:${i}` }, el("div", { className: "portrait", textContent: "?" }), "You")));
   const tags = el("div", { className: "tags" },
     daily ? el("span", { className: "tag daily", textContent: `Daily · round ${daily.grades.length + 1} of ${DAILY_ROUNDS}` }) : null,
+    daily ? el("span", { className: "tag", textContent: { easy: "Easy", normal: "Normal", hard: "Hard" }[diffKey] }) : null,
     el("span", { className: "tag", textContent: m.mode }),
     side ? el("span", { className: "tag " + side, textContent: side === "attack" ? "Attacking" : "Defending" }) : null,
     el("span", { className: "tag", textContent: ctx.rank === "All" ? "All ranks" : ctx.rank }));
@@ -612,8 +613,9 @@ function renderDailyDone(daily) {
   AREAS.daily.state = "idle";
   const root = $("d-round");
   root.innerHTML = "";
-  const [date, role] = daily.key.split("|");
-  const share = `OW Pick Analyzer daily ${date} (${ROLE_LABEL[role]}): ${daily.grades.join(" ")} · ${daily.points} pts`;
+  const [date, role, dk = "normal"] = daily.key.split("|");
+  const DNAME = { easy: "Easy", normal: "Normal", hard: "Hard" };
+  const share = `OW Pick Analyzer daily ${date} (${ROLE_LABEL[role]}, ${DNAME[dk]}): ${daily.grades.join(" ")} · ${daily.points} pts`;
   const copy = el("button", { className: "primary", textContent: "Copy my result" });
   const msg = el("span", { className: "hint" });
   copy.onclick = async () => {
@@ -625,7 +627,7 @@ function renderDailyDone(daily) {
     el("h2", { textContent: "Daily challenge complete" }),
     el("div", { className: "daily-grades" }, daily.grades.map((g, i) => el("div", { className: "grade " + g, style: `--i:${i}`, textContent: g }))),
     el("div", { className: "daily-points", textContent: `${daily.points} points` }),
-    el("p", { className: "hint", textContent: `Everyone gets the same 5 ${ROLE_LABEL[role].toLowerCase()} scenarios today, so compare with your friends. A new one starts at midnight. You can also try today's ${others.map((r) => ROLE_LABEL[r].toLowerCase()).join(" or ")} daily.` }),
+    el("p", { className: "hint", textContent: `Everyone gets the same 5 ${ROLE_LABEL[role].toLowerCase()} scenarios on ${DNAME[dk]} today, so compare with your friends. A new one starts at midnight. You can also try today's ${others.map((r) => ROLE_LABEL[r].toLowerCase()).join(" or ")} daily.` }),
     el("div", { className: "row" }, copy, msg)));
   if (daily.grades.filter((g) => g === "A").length >= 3) setTimeout(() => confetti(innerWidth / 2, innerHeight / 3, 200), 300);
 }
@@ -634,7 +636,7 @@ function goNext(kind) { sfx.click(); newRound(kind); scrollTo({ top: 0, behavior
 $("g-new").onclick = () => { sfx.click(); newRound("challenge"); };
 $("g-restart").onclick = () => { sfx.click(); resetRun(); newRound("challenge"); };
 for (const id of ["g-mode", "g-role", "g-diff", "g-pool"]) $(id).addEventListener("change", () => newRound("challenge"));
-$("d-role").addEventListener("change", () => newRound("daily"));
+for (const id of ["d-role", "d-diff"]) $(id).addEventListener("change", () => newRound("daily"));
 $("rank").addEventListener("change", () => { if (game.key !== runKey()) newRound("challenge", true); });
 // Space (or Enter) starts the next round once a pick is revealed.
 addEventListener("keydown", (e) => {
@@ -938,7 +940,7 @@ const TOUR = [
   { tab: "custom", title: "Welcome to Pick Analyzer", text: "This site helps you pick the right Overwatch hero for the map and both team comps, and explains why. Here's a 30-second tour." },
   { tab: "custom", title: "Custom mode", text: "Set the map, side and your rank, then click the team slots to add heroes. Your pool is ranked below with a grade. Click any card to see the reasons, or a portrait to open that hero's page. The Swap advisor helps mid-match." },
   { tab: "challenge", title: "Challenge mode", text: "You get a random map and teams, and you pick the best hero for your role. Build streaks or race the clock in Timed mode. Changing your settings starts a fresh run. Press Space for the next round." },
-  { tab: "daily", title: "Daily challenge", text: "Five rounds that are the same for everyone today, always at All ranks, so you can compare scores with friends. There is one for each role." },
+  { tab: "daily", title: "Daily challenge", text: "Five rounds that are the same for everyone today, always at All ranks, so you can compare scores with friends. There is one for each role and difficulty." },
   { tab: "pools", title: "Your hero pool", text: "Click heroes here to build your pool, and make extra pools for friends. Then the Pool report shows your gaps, who to ban, and the best hero to learn next." },
 ];
 function startTour() {

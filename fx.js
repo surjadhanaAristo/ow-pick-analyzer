@@ -101,64 +101,101 @@ function audio() {
   return ctx;
 }
 let bus = null;
-// Warm master bus: low-pass + soft feedback echo, so everything sounds muffled and roomy.
+// Master bus: gentle low-pass + a short "small room" reverb so sounds feel like they happen in a real space.
 function out() {
   const a = audio();
   if (bus) return bus;
-  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1800; lp.Q.value = 0.4;
+  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200; lp.Q.value = 0.3;
   const master = a.createGain(); master.gain.value = 0.9;
-  const dl = a.createDelay(); dl.delayTime.value = 0.13;
-  const fb = a.createGain(); fb.gain.value = 0.22;
-  const wet = a.createGain(); wet.gain.value = 0.25;
-  lp.connect(master); lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(master);
+  const verb = a.createConvolver();
+  const len = Math.floor(a.sampleRate * 0.9), ir = a.createBuffer(2, len, a.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+  verb.buffer = ir;
+  const wet = a.createGain(); wet.gain.value = 0.18;
+  lp.connect(master); lp.connect(verb).connect(wet).connect(master);
   master.connect(a.destination);
   return (bus = lp);
 }
-// Soft mallet tone: sine fundamental + quiet octave, gentle attack, long rounded tail.
-function tone(freq, { at = 0, dur = 0.35, vol = 0.08, slide = 0, attack = 0.02 } = {}) {
-  const a = audio(), t = a.currentTime + at, dest = out();
-  const g = a.createGain();
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(vol, t + attack);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  g.connect(dest);
-  [[1, 1], [2, 0.18]].forEach(([m, v]) => {
-    const o = a.createOscillator(), og = a.createGain();
-    o.type = "sine"; o.frequency.setValueAtTime(freq * m, t);
-    if (slide) o.frequency.exponentialRampToValueAtTime(freq * m * slide, t + dur);
-    og.gain.value = v; o.connect(og).connect(g);
-    o.start(t); o.stop(t + dur + 0.05);
-  });
+const vary = (x, amt) => x * (1 + (Math.random() * 2 - 1) * amt); // tiny human variation so repeats never sound identical
+
+// Plucked string (Karplus-Strong): sounds like a kalimba / nylon guitar instead of a synth beep.
+const plucks = new Map();
+function pluckBuffer(freq, bright) {
+  const a = audio(), key = Math.round(freq) + "|" + bright;
+  if (plucks.has(key)) return plucks.get(key);
+  const sr = a.sampleRate, dur = 1.6, n = Math.floor(sr * dur), period = Math.round(sr / freq);
+  const buf = a.createBuffer(1, n, sr), d = buf.getChannelData(0);
+  const ring = new Float32Array(period);
+  // Excite with soft, low-passed noise (a thumb, not a pick).
+  let prev = 0;
+  for (let i = 0; i < period; i++) { prev = prev + bright * ((Math.random() * 2 - 1) - prev); ring[i] = prev; }
+  let idx = 0;
+  const decay = 0.996;
+  for (let i = 0; i < n; i++) {
+    const nxt = (idx + 1) % period;
+    const v = ring[idx];
+    ring[idx] = decay * 0.5 * (v + ring[nxt]);
+    d[i] = v;
+    idx = nxt;
+  }
+  // gentle fade-in to kill the click
+  for (let i = 0; i < 64; i++) d[i] *= i / 64;
+  plucks.set(key, buf);
+  return buf;
 }
-// Soft paper/cloth rustle.
-function rustle({ dur = 0.2, vol = 0.025 } = {}) {
+function pluck(freq, { at = 0, vol = 0.3, bright = 0.35, pan = 0 } = {}) {
+  const a = audio(), t = a.currentTime + at;
+  const src = a.createBufferSource(); src.buffer = pluckBuffer(freq, bright);
+  src.playbackRate.value = vary(1, 0.006);
+  const g = a.createGain(); g.gain.value = vary(vol, 0.12);
+  const p = a.createStereoPanner ? a.createStereoPanner() : null;
+  if (p) { p.pan.value = pan; src.connect(g).connect(p).connect(out()); } else src.connect(g).connect(out());
+  src.start(t);
+}
+// Wood block tick: short noise burst through two resonant filters.
+function wood(freq = 900, { at = 0, vol = 0.22 } = {}) {
+  const a = audio(), t = a.currentTime + at, dur = 0.09;
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (a.sampleRate * 0.006));
+  const src = a.createBufferSource(); src.buffer = buf;
+  const f1 = a.createBiquadFilter(); f1.type = "bandpass"; f1.frequency.value = vary(freq, 0.04); f1.Q.value = 18;
+  const f2 = a.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = vary(freq * 2.7, 0.04); f2.Q.value = 14;
+  const g = a.createGain(); g.gain.value = vary(vol, 0.15) * 6;
+  const g2 = a.createGain(); g2.gain.value = vary(vol, 0.15) * 2.5;
+  src.connect(f1).connect(g).connect(out()); src.connect(f2).connect(g2).connect(out());
+  src.start(t);
+}
+// Soft cloth / page swish.
+function swish({ dur = 0.28, vol = 0.05 } = {}) {
   const a = audio(), t = a.currentTime;
-  const buf = a.createBuffer(1, a.sampleRate * dur, a.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) { const x = i / d.length; d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * x); }
-  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-  src.buffer = buf; f.type = "lowpass"; f.frequency.value = 900;
-  g.gain.value = vol;
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) { const x = i / d.length; d[i] = (Math.random() * 2 - 1) * Math.pow(Math.sin(Math.PI * x), 2); }
+  const src = a.createBufferSource(); src.buffer = buf;
+  const f = a.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 0.7;
+  f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(2200, t + dur);
+  const g = a.createGain(); g.gain.value = vary(vol, 0.2);
   src.connect(f).connect(g).connect(out());
   src.start(t);
 }
+// kept for the celebration: a soft bell made from a pluck an octave up
+function tone(freq, { at = 0, vol = 0.05 } = {}) { pluck(freq, { at, vol: vol * 5, bright: 0.25 }); }
 
-// Notes from a warm pentatonic scale (F major-ish, low register).
-const N = { F3: 174.6, A3: 220, C4: 261.6, D4: 293.7, F4: 349.2, G4: 392, A4: 440, C5: 523.3 };
+// F major pentatonic, mid register.
+const N = { C3: 130.8, F3: 174.6, A3: 220, C4: 261.6, D4: 293.7, F4: 349.2, G4: 392, A4: 440, C5: 523.3, D5: 587.3 };
 export const sfx = {
-  click: () => !muted && tone(N.C4, { dur: 0.16, vol: 0.05, attack: 0.008 }),
+  click: () => !muted && wood(1100, { vol: 0.16 }),
   hover: () => {},
-  open: () => !muted && rustle(),
-  select: () => { if (muted) return; tone(N.F4, { dur: 0.4, vol: 0.06 }); tone(N.A4, { at: 0.09, dur: 0.5, vol: 0.05 }); },
-  tab: () => !muted && tone(N.D4, { dur: 0.22, vol: 0.045, attack: 0.01 }),
+  open: () => !muted && swish(),
+  select: () => { if (muted) return; pluck(N.F4, { vol: 0.22 }); pluck(N.C5, { at: 0.07, vol: 0.18, pan: 0.2 }); },
+  tab: () => !muted && wood(780, { vol: 0.13 }),
   grade(g) {
     if (muted) return;
-    if (g === "A") [N.F4, N.A4, N.C5].forEach((f, i) => tone(f, { at: i * 0.12, dur: 0.9, vol: 0.06 }));
-    else if (g === "B") [N.F4, N.A4].forEach((f, i) => tone(f, { at: i * 0.13, dur: 0.7, vol: 0.06 }));
-    else if (g === "C") tone(N.D4, { dur: 0.6, vol: 0.06 });
-    else [N.A3, N.F3].forEach((f, i) => tone(f, { at: i * 0.16, dur: 0.8, vol: 0.07 }));
+    if (g === "A") [N.F3, N.A3, N.C4, N.F4].forEach((f, i) => pluck(f * 2, { at: i * 0.075, vol: 0.24, pan: -0.3 + i * 0.2 }));
+    else if (g === "B") [N.F4, N.A4].forEach((f, i) => pluck(f, { at: i * 0.09, vol: 0.24 }));
+    else if (g === "C") pluck(N.D4, { vol: 0.24 });
+    else [N.A3, N.F3].forEach((f, i) => pluck(f, { at: i * 0.14, vol: 0.26, bright: 0.2 }));
   },
-  streak: () => { if (muted) return; [N.C5, N.A4, N.C5].forEach((f, i) => tone(f, { at: i * 0.1, dur: 0.6, vol: 0.035 })); },
+  streak: () => { if (muted) return; [N.C5, N.D5, N.F4 * 2].forEach((f, i) => pluck(f, { at: 0.05 + i * 0.06, vol: 0.14, pan: 0.3 })); },
 };
 
 /** Big celebration for nailing the best pick in the daily: sun rays, a golden card and falling stars. */
