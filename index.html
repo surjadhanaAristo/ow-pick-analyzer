@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overwatch Pick Analyzer</title>
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
@@ -17,10 +17,12 @@
     <button data-tab="custom" class="active">Custom</button>
     <button data-tab="challenge">Challenge</button>
     <button data-tab="report">Pool report</button>
+    <button data-tab="heroes">Heroes</button>
     <button data-tab="pools">My pools</button>
   </nav>
   <div class="header-right">
     <label>Rank <select id="rank"></select></label>
+    <button id="help" class="icon-btn" aria-label="Show the tour" title="Show the tour">?</button>
     <button id="sound" class="icon-btn" aria-label="Toggle sound"></button>
   </div>
 </header>
@@ -97,6 +99,21 @@
     <div id="r-body"></div>
   </section>
 
+  <!-- HEROES -->
+  <section id="tab-heroes" class="tab">
+    <h2 class="rep-h">Compare <span>two heroes</span></h2>
+    <div class="panel compare" id="h-compare"></div>
+    <h2 class="rep-h">All <span>heroes</span></h2>
+    <div class="row">
+      <div class="role-tabs" id="h-roles">
+        <button data-role="all" class="on">All</button><button data-role="tank">Tank</button><button data-role="damage">Damage</button><button data-role="support">Support</button>
+      </div>
+      <input id="h-search" type="search" placeholder="Search heroes">
+    </div>
+    <p class="hint">Click a hero to see their best maps, counters, duos and how they do at each rank. Percent is win rate at your selected rank.</p>
+    <div id="h-grid"></div>
+  </section>
+
   <!-- POOLS -->
   <section id="tab-pools" class="tab">
     <div class="row">
@@ -115,6 +132,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

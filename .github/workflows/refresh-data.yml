@@ -1,0 +1,36 @@
+name: Refresh hero data
+
+on:
+  schedule:
+    - cron: "0 9 * * 3"   # every Wednesday 09:00 UTC (4 AM Toronto), after Tuesday patches
+  workflow_dispatch: {}    # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download stats and rebuild snapshot
+        run: scripts/refresh.sh
+      - name: Commit if the data changed
+        run: |
+          if git diff --quiet -- data/ow-data.json; then
+            echo "No changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ow-data.json
+          git commit -m "Refresh hero data ($(date -u +%Y-%m-%d))"
+          git push

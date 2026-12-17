@@ -104,6 +104,15 @@ def main(bdir, cdir, out):
         "counters": counters,
         "synergies": synergy,
     }
+    # Sanity checks: refuse to write a broken snapshot.
+    problems = []
+    if len(heroes) < 50: problems.append(f"only {len(heroes)} heroes")
+    if len(by_tier) < 9: problems.append(f"only {len(by_tier)} rank tiers")
+    if len(by_map) < len(data["maps"]): problems.append(f"only {len(by_map)} of {len(data['maps'])} maps")
+    missing = [h["id"] for h in heroes if h["id"] not in counters]
+    if len(missing) > 3: problems.append(f"no counter data for {missing}")
+    if problems:
+        sys.exit("Not writing snapshot: " + "; ".join(problems))
     json.dump(data, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"heroes={len(heroes)} tiers={len(by_tier)} maps={len(by_map)} counterRows={len(counters)} styles={len(style)} synergies={len(synergy)}")
 

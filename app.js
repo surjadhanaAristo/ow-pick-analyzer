@@ -1,6 +1,6 @@
-import { createEngine } from "./engine.js?v=6";
-import { analyzePool } from "./analysis.js?v=6";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted } from "./fx.js?v=6";
+import { createEngine } from "./engine.js?v=7";
+import { analyzePool } from "./analysis.js?v=7";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted } from "./fx.js?v=7";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -189,11 +189,21 @@ function resultCard(r, { open = false, grade = null, i = 0, max = null } = {}) {
   const meter = max ? el("div", { className: "meter" }, el("i", { style: `width:${Math.max(4, Math.min(100, ((r.score + max) / (2 * max)) * 100))}%` })) : null;
   const head = el("div", { className: "card-head" },
     grade ? el("div", { className: "grade " + grade, textContent: grade }) : null,
-    portrait(r.heroId), el("div", { className: "name", textContent: h.name }), meter, score, chev.firstChild);
+    heroLink(r.heroId), el("div", { className: "name", textContent: h.name }), meter, score, chev.firstChild);
   const card = el("div", { className: "panel card" + (open ? " open" : ""), style: `--i:${i}` }, head, factorList(r));
   head.onclick = () => { card.classList.toggle("open"); sfx.click(); };
   setTimeout(() => countUp(score, r.score), i * 55 + 100);
   return card;
+}
+
+// Portrait that opens the hero page (used inside cards).
+function heroLink(id) {
+  const p = portrait(id);
+  const b = el("span", { className: "hero-link", title: `About ${E.hero[id].name}`, tabIndex: 0, role: "button" }, p);
+  const open = (e) => { e.stopPropagation(); openHeroSheet(id); };
+  b.onclick = open;
+  b.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && open(e);
+  return b;
 }
 
 // ---------- hero picker modal ----------
@@ -693,6 +703,182 @@ $("r-role").onchange = () => { $("r-role").dataset.set = 1; store.set("rRole", $
 document.querySelector('[data-tab="report"]').addEventListener("click", () => { refreshReportControls(); renderReport(); });
 $("rank").addEventListener("change", () => { if ($("tab-report").classList.contains("active")) renderReport(); });
 
+// ---------- hero pages ----------
+const TIER_SHORT = { All: "All", Bronze: "Br", Silver: "Si", Gold: "Go", Platinum: "Pl", Emerald: "Em", Diamond: "Di", Master: "Ma", Grandmaster: "GM" };
+function openModal(content, cls = "") {
+  const close = () => { modal.classList.add("closing"); setTimeout(() => modal.remove(), 180); removeEventListener("keydown", onKey); };
+  const onKey = (e) => e.key === "Escape" && close();
+  addEventListener("keydown", onKey);
+  const x = el("button", { className: "icon-btn sheet-x", ariaLabel: "Close", textContent: "✕" });
+  x.onclick = close;
+  const modal = el("div", { className: "modal" }, el("div", { className: "panel sheet " + cls }, x, content));
+  modal.onclick = (e) => e.target === modal && close();
+  document.body.append(modal);
+  sfx.open();
+  return close;
+}
+function heroFacts(id) {
+  const all = data.stats.byTier.All[id];
+  const maps = data.maps.map((m) => ({ m, d: (data.stats.byMap[m.id]?.[id]?.win ?? all.win) - all.win })).sort((a, b) => b.d - a.d);
+  const ups = heroes.filter((h) => h.id !== id).map((h) => ({ id: h.id, ...E.matchup(id, h.id) }));
+  const beats = ups.filter((u) => u.rating > 0).sort((a, b) => b.rating - a.rating).slice(0, 5);
+  const loses = ups.filter((u) => u.rating < 0).sort((a, b) => a.rating - b.rating).slice(0, 5);
+  return { all, best: maps.slice(0, 3), worst: maps.slice(-3).reverse(), beats, loses, duos: data.synergies[id] || [] };
+}
+function openHeroSheet(id) {
+  const h = E.hero[id];
+  const rank = $("rank").value;
+  const st = data.stats.byTier[rank]?.[id] || data.stats.byTier.All[id];
+  const f = heroFacts(id);
+  const signed = (x) => (x > 0 ? "+" : "") + Math.round(x * 10) / 10;
+  const heroLine = (hid, right, sub) => el("button", { className: "list-row link-row", onclick: () => { close(); setTimeout(() => openHeroSheet(hid), 200); } },
+    portrait(hid), el("div", { className: "lr-main" }, el("b", { textContent: E.hero[hid].name }), sub ? el("span", { textContent: sub }) : null), el("div", { className: "lr-right", textContent: right }));
+  const tiers = data.tiers.filter((t) => t !== "All");
+  const wins = tiers.map((t) => data.stats.byTier[t]?.[id]?.win ?? 50);
+  const lo = Math.min(44, ...wins), hi = Math.max(56, ...wins);
+  const compareBtn = el("button", { className: "primary", textContent: "Compare with another hero" });
+  compareBtn.onclick = () => { close(); compareState.a = id; store.set("compare", compareState); document.querySelector('[data-tab="heroes"]').click(); renderCompare(); };
+  const content = el("div", { className: "hero-sheet" },
+    el("div", { className: "hs-head", style: `--hc:${h.color}` }, portrait(id),
+      el("div", {}, el("h2", { textContent: h.name }), el("div", { className: "tags" }, el("span", { className: "tag", textContent: ROLE_LABEL[h.role] }), el("span", { className: "tag", textContent: h.subrole[0].toUpperCase() + h.subrole.slice(1) }))),
+      el("div", { className: "hs-stats" }, stat(st.win + "%", `win rate (${rank === "All" ? "all ranks" : rank})`), stat(st.pick + "%", "pick rate"), stat(st.ban + "%", "ban rate"))),
+    el("div", { className: "hs-grid" },
+      el("div", { className: "hs-box" }, el("h3", { textContent: "Win rate by rank" }),
+        el("div", { className: "rank-bars" }, tiers.map((t, i) => {
+          const w = wins[i];
+          return el("div", { className: "rb" + (t === rank ? " cur" : ""), title: `${t}: ${w}%` },
+            el("div", { className: "rb-track" }, el("i", { className: w >= 50 ? "up" : "down", style: `height:${Math.max(4, ((w - lo) / (hi - lo)) * 100)}%; --i:${i}` }), el("span", { className: "rb-50", style: `bottom:${((50 - lo) / (hi - lo)) * 100}%` })),
+            el("b", { textContent: w }), el("small", { textContent: TIER_SHORT[t] }));
+        })),
+        el("p", { className: "hint", textContent: "The dashed line is 50%." })),
+      el("div", { className: "hs-box" }, el("h3", { textContent: "Play style" }),
+        el("div", { className: "style-bars" }, Object.entries(h.style || {}).map(([k, v]) =>
+          el("div", { className: "sbar" }, el("span", { textContent: STYLE_LABEL[k] }), el("div", { className: "meter" }, el("i", { style: `width:${v}%` })), el("b", { textContent: v })))),
+        el("h3", { textContent: "Best maps" }), el("div", { className: "chips" }, f.best.map((x) => el("span", { className: "chip good", textContent: `${x.m.name} ${signed(x.d)}` }))),
+        el("h3", { textContent: "Worst maps" }), el("div", { className: "chips" }, f.worst.map((x) => el("span", { className: "chip bad", textContent: `${x.m.name} ${signed(x.d)}` })))),
+      el("div", { className: "hs-box" }, el("h3", { textContent: "Strong into" }), f.beats.map((u) => heroLine(u.id, signed(u.rating), u.label ? LABEL_SHORT[u.label] : null))),
+      el("div", { className: "hs-box" }, el("h3", { textContent: "Struggles into" }), f.loses.map((u) => heroLine(u.id, signed(u.rating), u.label ? LABEL_SHORT[u.label] : null))),
+      el("div", { className: "hs-box" }, el("h3", { textContent: "Best duo partners" }), f.duos.length ? f.duos.map(([d, w]) => heroLine(d, w + "%", "win rate together")) : el("p", { className: "hint", textContent: "No standout duo partners." }))),
+    el("div", { className: "row hs-actions" }, compareBtn));
+  const close = openModal(content, "wide");
+}
+const LABEL_SHORT = { "Wins the 1v1": "Wins the 1v1", "Team pressure": "Team pressure", "Mixed threat": "Duels and teamfights" };
+
+// ---------- heroes tab: browser + compare ----------
+const compareState = store.get("compare", { a: "vendetta", b: "sojourn", useSetup: true });
+function compareSlot(key) {
+  const id = compareState[key];
+  const b = el("button", { className: "slot cmp-slot" }, portrait(id), el("span", { className: "slot-name" + (id ? "" : " empty"), textContent: id ? E.hero[id].name : "Pick a hero" }));
+  b.onclick = () => {
+    const other = compareState[key === "a" ? "b" : "a"];
+    const role = id ? E.hero[id].role : other ? E.hero[other].role : "damage";
+    openRolePicker(role, id, (x) => { compareState[key] = x; store.set("compare", compareState); renderCompare(); });
+  };
+  return b;
+}
+function openRolePicker(role, current, onPick) {
+  // Picker with role tabs, for picking any hero.
+  let r = role;
+  const grid = el("div", { className: "picker-grid" });
+  const tabs = el("div", { className: "role-tabs" });
+  const draw = () => {
+    tabs.innerHTML = "";
+    for (const rr of ["tank", "damage", "support"]) {
+      const t = el("button", { className: rr === r ? "on" : "", textContent: ROLE_LABEL[rr] });
+      t.onclick = () => { r = rr; sfx.click(); draw(); };
+      tabs.append(t);
+    }
+    grid.innerHTML = "";
+    byRole(r).forEach((h, i) => {
+      const b = el("button", { className: h.id === current ? "current" : "", style: `--i:${i}` }, portrait(h.id), h.name);
+      b.onclick = () => { sfx.select(); onPick(h.id); close(); };
+      grid.append(b);
+    });
+  };
+  const close = openModal(el("div", {}, el("div", { className: "sheet-head" }, el("h3", { textContent: "Choose a hero" }), tabs), grid));
+  draw();
+}
+function renderCompare() {
+  const box = $("h-compare");
+  box.innerHTML = "";
+  const { a, b, useSetup } = compareState;
+  const setupCtx = customCtx();
+  const ctx = useSetup ? setupCtx : { rank: $("rank").value, mapId: setupCtx.mapId, side: null, allies: [], enemies: [] };
+  const toggle = el("label", { className: "check" }, el("input", { type: "checkbox", checked: useSetup }), "Use my Custom setup (teams and side)");
+  toggle.firstChild.onchange = (e) => { compareState.useSetup = e.target.checked; store.set("compare", compareState); renderCompare(); };
+  box.append(el("div", { className: "cmp-head" }, compareSlot("a"), el("div", { className: "vs", textContent: "vs" }), compareSlot("b")),
+    el("div", { className: "row cmp-ctx" }, toggle, el("span", { className: "hint", textContent: `${E.map[ctx.mapId].name}${ctx.side ? " · " + ctx.side : ""} · ${ctx.rank === "All" ? "all ranks" : ctx.rank}${useSetup ? ` · ${ctx.enemies.length} enemies set` : ""}` })));
+  if (!a || !b) return;
+  const A = E.scoreHero(a, ctx), B = E.scoreHero(b, ctx);
+  const keys = [...new Set([...A.factors, ...B.factors].map((f) => f.key))];
+  const fa = Object.fromEntries(A.factors.map((f) => [f.key, f])), fb = Object.fromEntries(B.factors.map((f) => [f.key, f]));
+  const h2h = E.matchup(a, b);
+  const winner = A.score === B.score ? null : A.score > B.score ? a : b;
+  box.append(el("div", { className: "cmp-verdict" },
+    el("div", { className: "cmp-score" + (winner === a ? " win" : "") }, el("b", { textContent: (A.score > 0 ? "+" : "") + A.score }), E.hero[a].name),
+    el("div", { className: "cmp-mid" }, el("b", { textContent: winner ? `${E.hero[winner].name} is the better pick here` : "Dead even" }),
+      el("span", { className: "hint", textContent: `Head to head: ${h2h.rating === 0 ? "even" : (h2h.rating > 0 ? E.hero[a].name : E.hero[b].name) + " wins " + (h2h.rating > 0 ? "+" : "") + Math.abs(h2h.rating)}` })),
+    el("div", { className: "cmp-score" + (winner === b ? " win" : "") }, el("b", { textContent: (B.score > 0 ? "+" : "") + B.score }), E.hero[b].name)));
+  box.append(el("div", { className: "cmp-rows" }, keys.map((k, i) => {
+    const pa = fa[k]?.points ?? 0, pb = fb[k]?.points ?? 0;
+    return el("div", { className: "cmp-row", style: `--i:${i}` },
+      el("div", { className: "cmp-cell" + (pa > pb ? " lead" : "") }, el("b", { textContent: (pa > 0 ? "+" : "") + pa }), el("span", { textContent: fa[k]?.text ?? "No effect." })),
+      el("div", { className: "cmp-key", textContent: FACTOR_LABEL[k] }),
+      el("div", { className: "cmp-cell" + (pb > pa ? " lead" : "") }, el("b", { textContent: (pb > 0 ? "+" : "") + pb }), el("span", { textContent: fb[k]?.text ?? "No effect." })));
+  })));
+}
+let browseRole = "all";
+function renderBrowser() {
+  const grid = $("h-grid");
+  const q = $("h-search").value.trim().toLowerCase();
+  grid.innerHTML = "";
+  heroes.filter((h) => (browseRole === "all" || h.role === browseRole) && (!q || h.name.toLowerCase().includes(q)))
+    .sort((x, y) => x.name.localeCompare(y.name))
+    .forEach((h, i) => {
+      const w = (data.stats.byTier[$("rank").value] || data.stats.byTier.All)[h.id]?.win;
+      const b = el("button", { className: "browse-hero", style: `--i:${Math.min(i, 30)}` }, portrait(h.id), el("b", { textContent: h.name }), el("span", { className: w >= 50 ? "up" : "down", textContent: w + "%" }));
+      b.onclick = () => openHeroSheet(h.id);
+      grid.append(b);
+    });
+}
+document.querySelectorAll("#h-roles button").forEach((b) => (b.onclick = () => {
+  document.querySelectorAll("#h-roles button").forEach((x) => x.classList.toggle("on", x === b));
+  browseRole = b.dataset.role; sfx.click(); renderBrowser();
+}));
+$("h-search").oninput = renderBrowser;
+document.querySelector('[data-tab="heroes"]').addEventListener("click", () => { renderCompare(); renderBrowser(); });
+$("rank").addEventListener("change", () => { if ($("tab-heroes").classList.contains("active")) { renderCompare(); renderBrowser(); } });
+
+// ---------- first-visit tour ----------
+const TOUR = [
+  { tab: "custom", title: "Welcome to Pick Analyzer", text: "This site helps you pick the right Overwatch hero for the map and both team comps, and explains why. Here's a 30-second tour." },
+  { tab: "custom", title: "Custom mode", text: "Set the map, side and your rank, then click the team slots to add heroes. Your pool is ranked below with a grade. Click any card to see the reasons, or a portrait to open that hero's page. The Swap advisor helps mid-match." },
+  { tab: "challenge", title: "Challenge mode", text: "You get a random map and teams, and you pick the best hero for your role. Build streaks, try the Daily challenge (the same for everyone, so compare with friends), or race the clock in Timed mode. Press Space for the next round." },
+  { tab: "pools", title: "Your hero pool", text: "Click heroes here to build your pool, and make extra pools for friends. Then the Pool report shows your gaps, who to ban, and the best hero to learn next." },
+];
+function startTour() {
+  let i = 0;
+  const card = el("div", { className: "panel tour-card" });
+  const overlay = el("div", { className: "tour" }, card);
+  const end = () => { store.set("toured", true); overlay.classList.add("closing"); setTimeout(() => overlay.remove(), 200); };
+  const show = () => {
+    const s = TOUR[i];
+    document.querySelector(`nav [data-tab="${s.tab}"]`).click();
+    const next = el("button", { className: "primary", textContent: i === TOUR.length - 1 ? "Let's go" : "Next" });
+    next.onclick = () => { if (i === TOUR.length - 1) { sfx.select(); end(); } else { i++; show(); } };
+    const skip = el("button", { textContent: "Skip" });
+    skip.onclick = () => { sfx.click(); end(); };
+    card.innerHTML = "";
+    card.append(el("div", { className: "tour-dots" }, TOUR.map((_, k) => el("i", { className: k === i ? "on" : "" }))),
+      el("h2", { textContent: s.title }), el("p", { textContent: s.text }), el("div", { className: "row" }, skip, next));
+    card.classList.remove("swap"); void card.offsetWidth; card.classList.add("swap");
+    next.focus({ preventScroll: true });
+  };
+  document.body.append(overlay);
+  show();
+}
+$("help").onclick = () => { sfx.click(); startTour(); };
+
 // ---------- init ----------
 loadSetupFromHash();
 refreshPoolSelects();
@@ -704,3 +890,4 @@ renderHistory();
 newRound(true);
 setBackdrop(mapSelect.value);
 movePill();
+if (!store.get("toured", false)) setTimeout(startTour, 700);

@@ -1,6 +1,6 @@
 # Hero data snapshot
 
-`ow-data.json` is the single data file the site reads. Built 2026-12-17 (Season 6).
+`ow-data.json` is the single data file the site reads. The site shows the snapshot date in its footer.
 
 ## What's in it
 - **heroes** (55): id, name, role, subrole, color, portrait URL, and play style (poke / rush / dive, 0-100).
@@ -19,6 +19,6 @@
 - Counter ratings are all ranks combined. Rank only changes win/pick rates.
 
 ## Refreshing after a patch
-1. Run `scripts/fetch_blizzard.sh` and `scripts/fetch_counterwatch.sh`. They download to /tmp/owdl/raw and /tmp/owdl/cw (create those folders first).
-2. `python3 -I scripts/build_data.py /tmp/owdl/raw /tmp/owdl/cw data/ow-data.json`
-3. Check the summary line says heroes=55+ tiers=9 maps=30. Re-run a fetch if a map is missing (Blizzard sometimes times out).
+The data refreshes itself every Wednesday through the **Refresh hero data** GitHub Action (`.github/workflows/refresh-data.yml`). To refresh right away, open the repo's Actions tab, pick "Refresh hero data" and click **Run workflow**.
+
+To run it by hand: `scripts/refresh.sh` from the repo root. It downloads to /tmp/owdl, rebuilds `data/ow-data.json`, and refuses to write the file if heroes, ranks, maps or counters are missing.
