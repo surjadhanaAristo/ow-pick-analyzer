@@ -563,4 +563,5 @@ label .fsel { color: var(--text); }
 .patch-main { flex: 1; display: flex; flex-direction: column; } .patch-main span { font-size: 13px; color: var(--muted); }
 .patch-d { font: 700 18px "Fredoka", sans-serif; } .patch-row.up .patch-d { color: var(--good); } .patch-row.down .patch-d { color: var(--bad); }
 @media (max-width: 760px) { .patch-cols { grid-template-columns: 1fr; } }
-.obj-text .callouts { color: var(--accent); font-weight: 800; white-space: nowrap; }
+.fsel-native, .fsel-native:disabled { opacity: 0 !important; }
+label[hidden] { display: none !important; }

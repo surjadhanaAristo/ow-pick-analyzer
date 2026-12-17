@@ -1,7 +1,7 @@
-import { createEngine } from "./engine.js?v=12";
-import { analyzePool } from "./analysis.js?v=12";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=12";
-import { enhanceAll, enhanceSelect } from "./select.js?v=12";
+import { createEngine } from "./engine.js?v=13";
+import { analyzePool } from "./analysis.js?v=13";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=13";
+import { enhanceAll, enhanceSelect } from "./select.js?v=13";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -80,8 +80,7 @@ function objectiveGuide(m, side) {
   const text = o.any || o[side] || o.attack;
   return el("div", { className: "obj obj-" + o.kind },
     el("div", { className: "obj-track" }, steps),
-    el("div", { className: "obj-text" }, side && !o.any ? el("b", { textContent: side === "attack" ? "Attacking: " : "Defending: " }) : null, text,
-      " ", el("a", { className: "callouts", href: "https://esportstales.com/overwatch/all-overwatch-map-callouts", target: "_blank", rel: "noopener", textContent: "Map callouts ↗" })));
+    el("div", { className: "obj-text" }, side && !o.any ? el("b", { textContent: side === "attack" ? "Attacking: " : "Defending: " }) : null, text));
 }
 function mountMapArt(banner, mapId) {
   banner.querySelector(".map-art")?.remove();
@@ -444,6 +443,13 @@ function stopTimer() { if (timer) { cancelAnimationFrame(timer.raf); timer = nul
 const AREAS = { challenge: { root: "g-round", state: "idle" }, daily: { root: "d-round", state: "idle" } };
 const isActive = (tab) => $("tab-" + tab).classList.contains("active");
 
+// Ban phase scores a hero as if they were on the enemy side, so reword "enemy" lines to be about your team.
+function banView(r) {
+  const fix = (t) => t.replace(/\*\*Strong into (.+?)\*\*/g, "**Beats your $1**").replace(/\*\*Weak into (.+?)\*\*/g, "**Loses to your $1**")
+    .replace(" Play around them or let a teammate handle them.", "").replace(/^Even against /, "Even against your ")
+    .replace(/the enemy team/g, "your team").replace(/^Counters your team$/, "Counters your team");
+  return { ...r, factors: r.factors.map((f) => ({ ...f, headline: fix(f.headline), details: f.details.map(fix), text: fix(f.text) })) };
+}
 function newRound(kind = "challenge", quiet = false) {
   const isDaily = kind === "daily";
   const area = AREAS[kind];
@@ -455,7 +461,8 @@ function newRound(kind = "challenge", quiet = false) {
   else {
     store.set("gRole", role); store.set("gDiff", diffKey); store.set("gMode", mode);
     if (game.key !== runKey()) resetRun();
-    $("g-role").disabled = $("g-pool").disabled = mode === "bans"; // bans don't depend on your role or pool
+    // Bans don't depend on your role or pool, so hide those controls.
+    $("g-role").closest("label").hidden = $("g-pool").closest("label").hidden = mode === "bans";
   }
   const diff = DIFF[diffKey];
   const root = $(area.root);
@@ -503,7 +510,7 @@ function newRound(kind = "challenge", quiet = false) {
   const banCtx = bans ? { rank: ctx.rank, mapId: m.id, side: side ? (side === "attack" ? "defense" : "attack") : null, allies: [], enemies: allies } : null;
   if (bans) options = heroes.filter((h) => !allies.includes(h.id)).map((h) => h.id);
   const rankChoices = (ids) => bans
-    ? ids.map((x) => E.scoreHero(x, banCtx)).sort((p, q) => q.score - p.score)
+    ? ids.map((x) => banView(E.scoreHero(x, banCtx))).sort((p, q) => q.score - p.score)
     : E.rankHeroes(ctx, { role }).filter((r) => ids.includes(r.heroId));
   const ranked = rankChoices(options);
   let choices = rshuffle(options).slice(0, diff.choices);
