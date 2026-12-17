@@ -1,7 +1,7 @@
-import { createEngine } from "./engine.js?v=11";
-import { analyzePool } from "./analysis.js?v=11";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=11";
-import { enhanceAll, enhanceSelect } from "./select.js?v=11";
+import { createEngine } from "./engine.js?v=12";
+import { analyzePool } from "./analysis.js?v=12";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=12";
+import { enhanceAll, enhanceSelect } from "./select.js?v=12";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -29,6 +29,7 @@ const store = {
 
 const data = await (await fetch("data/ow-data.json")).json();
 const mapImages = await fetch("data/map-images.json").then((r) => r.json()).catch(() => ({}));
+const prevStats = await fetch("data/prev-stats.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const E = createEngine(data);
 const heroes = data.heroes;
 const byRole = (role) => heroes.filter((h) => h.role === role).sort((a, b) => a.name.localeCompare(b.name));
@@ -79,7 +80,8 @@ function objectiveGuide(m, side) {
   const text = o.any || o[side] || o.attack;
   return el("div", { className: "obj obj-" + o.kind },
     el("div", { className: "obj-track" }, steps),
-    el("div", { className: "obj-text" }, side && !o.any ? el("b", { textContent: side === "attack" ? "Attacking: " : "Defending: " }) : null, text));
+    el("div", { className: "obj-text" }, side && !o.any ? el("b", { textContent: side === "attack" ? "Attacking: " : "Defending: " }) : null, text,
+      " ", el("a", { className: "callouts", href: "https://esportstales.com/overwatch/all-overwatch-map-callouts", target: "_blank", rel: "noopener", textContent: "Map callouts ↗" })));
 }
 function mountMapArt(banner, mapId) {
   banner.querySelector(".map-art")?.remove();
@@ -224,7 +226,7 @@ function factorList(r) {
       el("span", { className: "key", textContent: FACTOR_LABEL[f.key] }),
       factorBody(f)))));
 }
-function resultCard(r, { open = false, grade = null, i = 0, max = null } = {}) {
+function resultCard(r, { open = false, grade = null, i = 0, max = null, why = null } = {}) {
   const h = E.hero[r.heroId];
   const score = el("div", { className: "score " + (r.score >= 0 ? "pos" : "neg"), textContent: "0" });
   const chev = el("span"); chev.innerHTML = ICON.chev;
@@ -232,7 +234,13 @@ function resultCard(r, { open = false, grade = null, i = 0, max = null } = {}) {
   const head = el("div", { className: "card-head" },
     grade ? el("div", { className: "grade " + grade, textContent: grade }) : null,
     heroLink(r.heroId), el("div", { className: "name", textContent: h.name }), meter, score, chev.firstChild);
-  const card = el("div", { className: "panel card" + (open ? " open" : ""), style: `--i:${i}` }, head, factorList(r));
+  const body = factorList(r);
+  if (why) {
+    const btn = el("button", { className: "why-btn", textContent: `Why not ${h.name}? What would make them the best pick` });
+    btn.onclick = (e) => { e.stopPropagation(); whyNot(r.heroId, why); };
+    body.firstChild.append(el("li", { className: "why-row" }, btn));
+  }
+  const card = el("div", { className: "panel card" + (open ? " open" : ""), style: `--i:${i}` }, head, body);
   head.onclick = () => { card.classList.toggle("open"); sfx.click(); };
   setTimeout(() => countUp(score, r.score), i * 55 + 100);
   return card;
@@ -351,9 +359,9 @@ function renderCustom(animateTitle = true) {
   $("c-hint").textContent = `${ctx.enemies.length} of 5 enemies set${ctx.side ? "" : ` · ${m.mode} has no attack or defense side`}. Click a hero to see why.`;
   $("c-results").innerHTML = "";
   if (!mine.length) $("c-results").append(el("p", { className: "hint", textContent: "No heroes of this role in the selected pool. Add some in My pools." }));
-  mine.forEach((r, i) => $("c-results").append(resultCard(r, { open: i === 0, grade: grades[r.heroId], i, max })));
+  mine.forEach((r, i) => $("c-results").append(resultCard(r, { open: i === 0, grade: grades[r.heroId], i, max, why: { ctx, role } })));
   $("c-best").innerHTML = "";
-  ranked.slice(0, 3).forEach((r, i) => $("c-best").append(resultCard(r, { i, max })));
+  ranked.slice(0, 3).forEach((r, i) => $("c-best").append(resultCard(r, { i, max, why: { ctx, role } })));
 }
 for (const [id, key] of [["c-map", "map"], ["c-side", "side"], ["c-role", "role"]])
   $(id).addEventListener("change", () => { custom[key] = $(id).value; saveCustom(); renderSlots(); renderCustom(); });
@@ -369,7 +377,7 @@ const DAILY_RANK = "All"; // the daily is always All ranks + Normal so everyone 
 const game = Object.assign({ score: 0, streak: 0, best: 0, rounds: 0, key: "" }, store.get("game", {}));
 let roundHistory = store.get("history", []);
 $("g-role").value = store.get("gRole", "damage"); $("g-diff").value = store.get("gDiff", "normal");
-$("g-mode").value = ["endless", "timed"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
+$("g-mode").value = ["endless", "timed", "bans"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
 $("d-role").value = store.get("dRole", "damage"); $("d-diff").value = store.get("dDiff", "hard");
 const runKey = () => [$("g-mode").value, $("g-role").value, $("g-diff").value, $("g-pool").checked ? activePool : "", $("rank").value].join("|");
 function resetRun() {
@@ -447,6 +455,7 @@ function newRound(kind = "challenge", quiet = false) {
   else {
     store.set("gRole", role); store.set("gDiff", diffKey); store.set("gMode", mode);
     if (game.key !== runKey()) resetRun();
+    $("g-role").disabled = $("g-pool").disabled = mode === "bans"; // bans don't depend on your role or pool
   }
   const diff = DIFF[diffKey];
   const root = $(area.root);
@@ -479,7 +488,8 @@ function newRound(kind = "challenge", quiet = false) {
       return h.id;
     };
   };
-  const youIndex = ROLE_SLOTS.indexOf(role);
+  const bans = mode === "bans";
+  const youIndex = bans ? -1 : ROLE_SLOTS.indexOf(role);
   const drawAlly = drawTeam(daily ? new Set() : new Set(poolIds));
   const allies = ROLE_SLOTS.map((r, i) => (i === youIndex ? null : drawAlly(r)));
   const drawEnemy = drawTeam();
@@ -489,7 +499,13 @@ function newRound(kind = "challenge", quiet = false) {
   const usePool = !daily && $("g-pool").checked;
   let options = byRole(role).filter((h) => !teammates.has(h.id) && (!usePool || poolIds.includes(h.id))).map((h) => h.id);
   if (options.length < 2) options = byRole(role).filter((h) => !teammates.has(h.id)).map((h) => h.id);
-  const ranked = E.rankHeroes(ctx, { role }).filter((r) => options.includes(r.heroId));
+  // Ban phase: candidates are every hero not on your team, scored by how strong they'd be against your team.
+  const banCtx = bans ? { rank: ctx.rank, mapId: m.id, side: side ? (side === "attack" ? "defense" : "attack") : null, allies: [], enemies: allies } : null;
+  if (bans) options = heroes.filter((h) => !allies.includes(h.id)).map((h) => h.id);
+  const rankChoices = (ids) => bans
+    ? ids.map((x) => E.scoreHero(x, banCtx)).sort((p, q) => q.score - p.score)
+    : E.rankHeroes(ctx, { role }).filter((r) => ids.includes(r.heroId));
+  const ranked = rankChoices(options);
   let choices = rshuffle(options).slice(0, diff.choices);
   if (!choices.includes(ranked[0].heroId)) choices[0] = ranked[0].heroId; // the best answer is always offered
   choices = rshuffle(choices);
@@ -507,14 +523,21 @@ function newRound(kind = "challenge", quiet = false) {
   const banner = el("div", { className: "panel map-banner" }, el("div", { className: "banner-text" }, el("div", { className: "big swap", textContent: m.name }), tags, objectiveGuide(m, side)));
   root.append(banner);
   mountMapArt(banner, m.id, side);
-  root.append(el("div", { className: "lineups" },
-    el("div", { className: "panel lineup ally" }, el("h3", { textContent: "Your team" }), minis(allies)),
-    el("div", { className: "panel lineup enemy" }, el("h3", { textContent: "Enemy team" }), minis(enemies))));
+  root.append(bans
+    ? el("div", { className: "lineups" },
+        el("div", { className: "panel lineup ally" }, el("h3", { textContent: "Your team" }), minis(allies)),
+        el("div", { className: "panel lineup enemy ban-note" }, el("h3", { textContent: "Ban phase" }),
+          el("p", { className: "hint", textContent: "The enemy team isn't locked in yet. Ban the hero who would hurt your team the most on this map. Bans remove a hero for both teams, so your own heroes aren't options." })))
+    : el("div", { className: "lineups" },
+        el("div", { className: "panel lineup ally" }, el("h3", { textContent: "Your team" }), minis(allies)),
+        el("div", { className: "panel lineup enemy" }, el("h3", { textContent: "Enemy team" }), minis(enemies))));
   const totalRole = byRole(role).filter((h) => !teammates.has(h.id)).length;
-  const title = el("div", { className: "pick-title" }, "Pick your ", el("span", { textContent: ROLE_LABEL[role].toLowerCase() }),
+  const title = bans ? el("div", { className: "pick-title" }, "Ban ", el("span", { textContent: "one hero" }),
+      el("small", { textContent: choices.length < options.length ? `${choices.length} of ${options.length} heroes this round, picked at random. The best ban is always included.` : "Every hero not on your team." }))
+    : el("div", { className: "pick-title" }, "Pick your ", el("span", { textContent: ROLE_LABEL[role].toLowerCase() }),
     choices.length < totalRole ? el("small", { textContent: `${choices.length} of ${totalRole} ${ROLE_LABEL[role].toLowerCase()} heroes this round, picked at random. The best one is always included.` }) : null);
   root.append(title);
-  const round = { kind, ctx, role, choices, diff, mode, daily };
+  const round = { kind, ctx, role, choices, diff, mode, daily, rankChoices, bans };
   const grid = el("div", { className: "choices" });
   choices.forEach((id, i) => {
     const b = el("button", { className: "choice", style: `--i:${i}` }, portrait(id), E.hero[id].name);
@@ -552,8 +575,8 @@ function reveal(id, round, grid) {
   const { ctx, role, choices, diff, mode, daily } = round;
   const root = $(area.root);
   grid.querySelectorAll("button").forEach((b) => { b.disabled = true; b.blur(); });
-  const ranked = E.rankHeroes(ctx, { role }).filter((r) => choices.includes(r.heroId));
-  const best = ranked[0], worst = ranked[ranked.length - 1];
+  const ranked = round.rankChoices(choices);
+  const best = ranked[0];
   const mine = id ? ranked.find((r) => r.heroId === id) : null;
   const grade = mine ? E.gradeRanked(ranked, id) : "F";
   const speedBonus = mode === "timed" && mine ? Math.round((round.timeLeft / TIME_LIMIT) * 30 * (POINTS[grade] / 100)) : 0;
@@ -580,8 +603,8 @@ function reveal(id, round, grid) {
   const pos = id ? ranked.findIndex((r) => r.heroId === id) + 1 : null;
   const head = id ? `${E.hero[id].name}: #${pos} of ${ranked.length} · +${pts} points` : "Time's up! · +0 points";
   const sub = !id ? `The best pick was ${E.hero[best.heroId].name}.`
-    : id === best.heroId ? "That's the best pick here. Nice read!" + (speedBonus ? ` (+${speedBonus} speed bonus)` : "")
-    : `Best pick was ${E.hero[best.heroId].name} (${best.score > 0 ? "+" : ""}${best.score} vs your ${mine.score > 0 ? "+" : ""}${mine.score}).` + (speedBonus ? ` +${speedBonus} speed bonus.` : "");
+    : id === best.heroId ? (round.bans ? "That's the best ban here. Nice read!" : "That's the best pick here. Nice read!") + (speedBonus ? ` (+${speedBonus} speed bonus)` : "")
+    : `Best ${round.bans ? "ban" : "pick"} was ${E.hero[best.heroId].name} (${best.score > 0 ? "+" : ""}${best.score} vs your ${mine.score > 0 ? "+" : ""}${mine.score}).` + (speedBonus ? ` +${speedBonus} speed bonus.` : "");
   const verdict = el("div", { className: "panel verdict shake" }, el("div", { className: "grade " + grade, textContent: grade }),
     el("div", {}, el("div", { className: "title", textContent: head }), el("div", { className: "hint", textContent: sub })));
   const dailyDone = daily && daily.grades.length >= DAILY_ROUNDS;
@@ -589,11 +612,12 @@ function reveal(id, round, grid) {
   next.onclick = () => goNext(round.kind);
   verdict.append(el("div", { className: "next-wrap" }, next, el("div", { className: "kbd-hint", textContent: "or press Space" })));
   const rest = [
-    mine ? el("div", { className: "section-label", textContent: "Your pick" }) : null, mine ? resultCard(mine, { open: true, grade, max }) : null,
-    id !== best.heroId ? el("div", { className: "section-label", textContent: "Best pick" }) : null,
+    round.bans ? el("p", { className: "hint ban-explain", textContent: "Each score shows how strong that hero would be against your team on this map. The higher it is, the more the ban helps you." }) : null,
+    mine ? el("div", { className: "section-label", textContent: round.bans ? "Your ban" : "Your pick" }) : null, mine ? resultCard(mine, { open: true, grade, max, why: round.bans ? null : { ctx, role, among: choices } }) : null,
+    id !== best.heroId ? el("div", { className: "section-label", textContent: round.bans ? "Best ban" : "Best pick" }) : null,
     id !== best.heroId ? resultCard(best, { open: true, grade: "S", i: 1, max }) : null,
     el("div", { className: "section-label", textContent: "All choices ranked" }),
-    ...ranked.map((r, i) => resultCard(r, { i: i + 2, max })),
+    ...ranked.map((r, i) => resultCard(r, { i: i + 2, max, why: round.bans ? null : { ctx, role, among: choices } })),
   ].filter(Boolean);
   root.append(verdict, ...rest);
   renderHistory();
@@ -998,3 +1022,116 @@ newRound("challenge", true);
 setBackdrop(mapSelect.value);
 movePill();
 if (!store.get("toured", false)) setTimeout(startTour, 700);
+
+// ---------- patch changes (what moved since the last weekly refresh) ----------
+function renderPatch() {
+  const box = $("h-patch");
+  box.innerHTML = "";
+  const rank = $("rank").value;
+  const now = data.stats.byTier[rank] || data.stats.byTier.All;
+  const before = prevStats?.byTier?.[rank] || prevStats?.byTier?.All;
+  if (!before) {
+    box.append(el("p", { className: "hint", textContent: `Data from ${data.meta.builtAt}. Changes will show here after the next weekly refresh (every Wednesday), comparing each hero's win and pick rate with the week before.` }));
+    return;
+  }
+  const rows = heroes.filter((h) => now[h.id] && before[h.id]).map((h) => ({ h, dw: Math.round((now[h.id].win - before[h.id].win) * 10) / 10, dp: Math.round((now[h.id].pick - before[h.id].pick) * 10) / 10, w: now[h.id].win }));
+  const up = rows.filter((r) => r.dw >= 0.3).sort((a, b) => b.dw - a.dw).slice(0, 6);
+  const down = rows.filter((r) => r.dw <= -0.3).sort((a, b) => a.dw - b.dw).slice(0, 6);
+  const line = (r) => el("button", { className: "patch-row " + (r.dw > 0 ? "up" : "down"), onclick: () => openHeroSheet(r.h.id) }, portrait(r.h.id),
+    el("div", { className: "patch-main" }, el("b", { textContent: r.h.name }), el("span", { textContent: `${r.w}% win · pick ${r.dp > 0 ? "+" : ""}${r.dp}` })),
+    el("div", { className: "patch-d", textContent: `${r.dw > 0 ? "▲ +" : "▼ "}${r.dw}` }));
+  box.append(el("p", { className: "hint", textContent: `Win rate change from ${prevStats.builtAt} to ${data.meta.builtAt} at ${rank === "All" ? "all ranks" : rank}. Click a hero for details.` }),
+    el("div", { className: "patch-cols" },
+      el("div", {}, el("h3", { className: "up", textContent: "Rising" }), up.length ? up.map(line) : el("p", { className: "hint", textContent: "Nobody moved up much." })),
+      el("div", {}, el("h3", { className: "down", textContent: "Falling" }), down.length ? down.map(line) : el("p", { className: "hint", textContent: "Nobody dropped much." }))));
+}
+document.querySelector('[data-tab="heroes"]').addEventListener("click", renderPatch);
+$("rank").addEventListener("change", () => { if ($("tab-heroes").classList.contains("active")) renderPatch(); });
+
+// ---------- "Why not X?" ----------
+function whyNot(id, { ctx, role, among = null }) {
+  const name = (x) => E.hero[x].name;
+  const rankIn = (c) => {
+    let list = E.rankHeroes(c, { role });
+    if (among) list = list.filter((r) => among.includes(r.heroId));
+    return list;
+  };
+  const ranked = rankIn(ctx);
+  const best = ranked[0];
+  const mine = ranked.find((r) => r.heroId === id) || E.scoreHero(id, ctx);
+  const pos = ranked.findIndex((r) => r.heroId === id) + 1;
+  const gap = Math.round((best.score - mine.score) * 10) / 10;
+  const isBest = best.heroId === id;
+  const body = el("div", { className: "why" });
+  body.append(el("div", { className: "why-head" }, portrait(id),
+    el("div", {}, el("h2", { textContent: isBest ? `${name(id)} is already the best pick` : `Why not ${name(id)}?` }),
+      el("p", { className: "hint", textContent: isBest ? "Here's what keeps them on top, and what could knock them off." : `#${pos} of ${ranked.length}, ${gap} points behind ${name(best.heroId)} (${best.score > 0 ? "+" : ""}${best.score} vs ${mine.score > 0 ? "+" : ""}${mine.score}).` }))));
+  // Where the points are lost, factor by factor.
+  const other = isBest ? ranked[1] : best;
+  if (other) {
+    const fm = Object.fromEntries(mine.factors.map((f) => [f.key, f])), fo = Object.fromEntries(other.factors.map((f) => [f.key, f]));
+    const keys = [...new Set([...Object.keys(fm), ...Object.keys(fo)])]
+      .map((k) => ({ k, d: Math.round(((fm[k]?.points ?? 0) - (fo[k]?.points ?? 0)) * 10) / 10 }))
+      .filter((x) => Math.abs(x.d) >= 0.5).sort((x, y) => x.d - y.d);
+    body.append(el("h3", { textContent: `Compared with ${name(other.heroId)}` }),
+      el("ul", { className: "why-list" }, keys.length ? keys.map((x) => el("li", { className: x.d < 0 ? "bad" : "good" },
+        el("b", { textContent: `${FACTOR_LABEL[x.k]}: ${x.d > 0 ? "+" : ""}${x.d}` }), " ", (x.d < 0 ? fo[x.k] : fm[x.k])?.headline ? `(${x.d < 0 ? name(other.heroId) + ": " + fo[x.k].headline : name(id) + ": " + fm[x.k].headline})` : "")) : [el("li", { textContent: "They score almost the same on every factor." })]));
+  }
+  // What would change the answer.
+  const flips = [];
+  if (!isBest) {
+    for (const e of ctx.enemies) {
+      const c2 = { ...ctx, enemies: ctx.enemies.filter((x) => x !== e) };
+      if (rankIn(c2)[0]?.heroId === id) flips.push(`The enemy wasn't playing **${name(e)}**.`);
+    }
+    for (const a2 of ctx.allies) {
+      const c2 = { ...ctx, allies: ctx.allies.filter((x) => x !== a2) };
+      if (rankIn(c2)[0]?.heroId === id) flips.push(`Your team swapped off **${name(a2)}**.`);
+    }
+    if (ctx.side) {
+      const c2 = { ...ctx, side: ctx.side === "attack" ? "defense" : "attack" };
+      if (rankIn(c2)[0]?.heroId === id) flips.push(`You were on **${c2.side}** instead.`);
+    }
+    const tiers = data.tiers.filter((t) => t !== ctx.rank && rankIn({ ...ctx, rank: t })[0]?.heroId === id);
+    if (tiers.length) flips.push(`You were playing in **${tiers.map((t) => (t === "All" ? "all ranks" : t)).join(", ")}**.`);
+    const maps = data.maps.filter((m) => m.id !== ctx.mapId).filter((m) => {
+      const side = SIDED.has(m.mode) ? ctx.side || "attack" : null;
+      return rankIn({ ...ctx, mapId: m.id, side })[0]?.heroId === id;
+    });
+    if (maps.length) flips.push(`It was on **${maps.slice(0, 6).map((m) => m.name).join(", ")}**${maps.length > 6 ? ` and ${maps.length - 6} more` : ""}.`);
+  } else if (ranked[1]) {
+    const lead = Math.round((best.score - ranked[1].score) * 10) / 10;
+    flips.push(`They lead **${name(ranked[1].heroId)}** by ${lead} points.`);
+    for (const e of ctx.enemies) {
+      const r2 = rankIn({ ...ctx, enemies: ctx.enemies.filter((x) => x !== e) });
+      if (r2[0]?.heroId !== id) flips.push(`If the enemy dropped **${name(e)}**, ${name(r2[0].heroId)} would take over.`);
+    }
+  }
+  body.append(el("h3", { textContent: isBest ? "How close is it?" : `${name(id)} would be the best pick if...` }),
+    el("ul", { className: "why-list" }, flips.length ? flips.map((t) => el("li", {}, ...rich(t)))
+      : [el("li", { textContent: `No single change gets them to #1 here. The gap is too big, so ${name(id)} is just a weaker fit for this setup.` })]));
+  openModal(body, "why-sheet");
+}
+
+// ---------- install as an app (PWA) ----------
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+{
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let deferred = null;
+  const btn = $("install");
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; btn.hidden = false; });
+  addEventListener("appinstalled", () => { btn.hidden = true; deferred = null; });
+  if (!standalone && ios) btn.hidden = false;
+  btn.onclick = async () => {
+    sfx.click();
+    if (deferred) { deferred.prompt(); await deferred.userChoice; deferred = null; btn.hidden = true; return; }
+    openModal(el("div", { className: "install-help" },
+      el("h2", { textContent: "Add to your Home Screen" }),
+      el("ol", {},
+        el("li", {}, "Tap the ", el("b", { textContent: "Share" }), " button in Safari (the square with an arrow)."),
+        el("li", {}, "Scroll down and tap ", el("b", { textContent: "Add to Home Screen" }), "."),
+        el("li", {}, "Tap ", el("b", { textContent: "Add" }), ". It opens full screen like an app, and works offline once loaded.")),
+      el("p", { className: "hint", textContent: "On Android Chrome, use the menu (⋮) and pick Install app if this button doesn't prompt you." })));
+  };
+}

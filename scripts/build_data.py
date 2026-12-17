@@ -113,6 +113,17 @@ def main(bdir, cdir, out):
     if len(missing) > 3: problems.append(f"no counter data for {missing}")
     if problems:
         sys.exit("Not writing snapshot: " + "; ".join(problems))
+    # Keep the previous snapshot's rates so the site can show what changed since last week.
+    if os.path.exists(out):
+        try:
+            old = json.load(open(out, encoding="utf-8"))
+            if old.get("stats", {}).get("byTier") != data["stats"]["byTier"]:
+                prev = {"builtAt": old.get("meta", {}).get("builtAt"),
+                        "byTier": {t: {h: {k: v[k] for k in ("win", "pick") if k in v} for h, v in rows.items()}
+                                   for t, rows in old["stats"]["byTier"].items()}}
+                json.dump(prev, open(os.path.join(os.path.dirname(out), "prev-stats.json"), "w", encoding="utf-8"), separators=(",", ":"))
+        except (ValueError, KeyError) as e:
+            print("Could not read previous snapshot:", e)
     json.dump(data, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(f"heroes={len(heroes)} tiers={len(by_tier)} maps={len(by_map)} counterRows={len(counters)} styles={len(style)} synergies={len(synergy)}")
 

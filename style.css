@@ -538,3 +538,29 @@ label .fsel { color: var(--text); }
 .verdict .grade.S, .daily-grades .grade.S { animation: stamp 0.55s cubic-bezier(.2, 1.6, .4, 1) both, prism 4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .grade.S, .grade.S::after { animation: none; } }
 .cmp-ctx { align-items: flex-end; }
+.install-help ol { padding-left: 20px; line-height: 1.8; }
+#install { font-size: 18px; }
+@supports (padding: env(safe-area-inset-top)) { header { padding-top: max(14px, env(safe-area-inset-top)); } }
+
+/* ---------- why not X ---------- */
+.why-row { justify-content: flex-end; border-top: none !important; }
+.why-btn { font-size: 13px; min-height: 34px; padding: 6px 14px; border-radius: 99px; background: rgba(255, 178, 107, 0.12); border-color: rgba(255, 178, 107, 0.35); color: var(--accent); }
+.why-head { display: flex; gap: 14px; align-items: center; margin-bottom: 6px; }
+.why-head .portrait { width: 64px; height: 64px; border-radius: 18px; flex: none; }
+.why-head h2 { margin: 0; }
+.why-head p { margin: 4px 0 0; }
+.why h3 { margin: 18px 0 6px; font-size: 17px; }
+.why-list { margin: 0; padding-left: 20px; line-height: 1.6; }
+.why-list li.bad b { color: var(--bad); } .why-list li.good b { color: var(--good); }
+
+/* ---------- patch changes ---------- */
+.patch { padding: 16px 18px; margin-bottom: 22px; }
+.patch .hint { margin: 0 0 10px; }
+.patch-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.patch-cols h3 { margin: 0 0 8px; font-size: 16px; } .patch-cols h3.up { color: var(--good); } .patch-cols h3.down { color: var(--bad); }
+.patch-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-bottom: 8px; padding: 8px 12px; }
+.patch-row .portrait { width: 40px; height: 40px; border-radius: 12px; flex: none; }
+.patch-main { flex: 1; display: flex; flex-direction: column; } .patch-main span { font-size: 13px; color: var(--muted); }
+.patch-d { font: 700 18px "Fredoka", sans-serif; } .patch-row.up .patch-d { color: var(--good); } .patch-row.down .patch-d { color: var(--bad); }
+@media (max-width: 760px) { .patch-cols { grid-template-columns: 1fr; } }
+.obj-text .callouts { color: var(--accent); font-weight: 800; white-space: nowrap; }
