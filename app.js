@@ -1,7 +1,7 @@
-import { createEngine } from "./engine.js?v=8";
-import { analyzePool } from "./analysis.js?v=8";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted } from "./fx.js?v=8";
-import { enhanceAll } from "./select.js?v=8";
+import { createEngine } from "./engine.js?v=9";
+import { analyzePool } from "./analysis.js?v=9";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=9";
+import { enhanceAll } from "./select.js?v=9";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -509,7 +509,9 @@ function newRound(kind = "challenge", quiet = false) {
   root.append(el("div", { className: "lineups" },
     el("div", { className: "panel lineup ally" }, el("h3", { textContent: "Your team" }), minis(allies)),
     el("div", { className: "panel lineup enemy" }, el("h3", { textContent: "Enemy team" }), minis(enemies))));
-  const title = el("div", { className: "pick-title" }, "Pick your ", el("span", { textContent: ROLE_LABEL[role].toLowerCase() }));
+  const totalRole = byRole(role).filter((h) => !teammates.has(h.id)).length;
+  const title = el("div", { className: "pick-title" }, "Pick your ", el("span", { textContent: ROLE_LABEL[role].toLowerCase() }),
+    choices.length < totalRole ? el("small", { textContent: `${choices.length} of ${totalRole} ${ROLE_LABEL[role].toLowerCase()} heroes this round, picked at random. The best one is always included.` }) : null);
   root.append(title);
   const round = { kind, ctx, role, choices, diff, mode, daily };
   const grid = el("div", { className: "choices" });
@@ -552,11 +554,7 @@ function reveal(id, round, grid) {
   const ranked = E.rankHeroes(ctx, { role }).filter((r) => choices.includes(r.heroId));
   const best = ranked[0], worst = ranked[ranked.length - 1];
   const mine = id ? ranked.find((r) => r.heroId === id) : null;
-  let grade = "F";
-  if (mine) {
-    const ratio = (best.score - mine.score) / Math.max(1, best.score - worst.score);
-    grade = ratio <= 0.1 ? "A" : ratio <= 0.25 ? "B" : ratio <= 0.45 ? "C" : ratio <= 0.65 ? "D" : "F";
-  }
+  const grade = mine ? E.gradeRanked(ranked, id) : "F";
   const speedBonus = mode === "timed" && mine ? Math.round((round.timeLeft / TIME_LIMIT) * 30 * (POINTS[grade] / 100)) : 0;
   const pts = Math.round(POINTS[grade] * diff.mult) + speedBonus;
   const prevStreak = game.streak, prevBest = game.best;
@@ -600,7 +598,8 @@ function reveal(id, round, grid) {
   renderHistory();
 
   setTimeout(() => {
-    sfx.grade(grade);
+    if (daily && id === best.heroId) perfectRead({ title: "Perfect read!", sub: `${E.hero[id].name} was the best pick · daily round ${daily.grades.length} of ${DAILY_ROUNDS}`, portrait: portrait(id) });
+    else sfx.grade(grade);
     if (!daily) renderBoard(["score", "rounds", "streak", "best"].filter((k) => k !== "best" || game.best !== prevBest));
     if (pts) floatText(pickedBtn, `+${pts}`);
     if (grade === "A") { const r = verdict.getBoundingClientRect(); confetti(r.left + 60, r.top + 40); }

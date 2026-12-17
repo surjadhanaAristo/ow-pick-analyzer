@@ -160,3 +160,44 @@ export const sfx = {
   },
   streak: () => { if (muted) return; [N.C5, N.A4, N.C5].forEach((f, i) => tone(f, { at: i * 0.1, dur: 0.6, vol: 0.035 })); },
 };
+
+/** Big celebration for nailing the best pick in the daily: sun rays, a golden card and falling stars. */
+export function perfectRead({ title = "Perfect read!", sub = "", portrait = null } = {}) {
+  const o = document.createElement("div");
+  o.className = "perfect" + (reducedMotion() ? " calm" : "");
+  o.innerHTML = `<div class="pf-rays"></div><div class="pf-glow"></div><div class="pf-card"><div class="pf-ring"></div><div class="pf-port"></div><div class="pf-title"></div><div class="pf-sub"></div></div>`;
+  o.querySelector(".pf-title").textContent = title;
+  o.querySelector(".pf-sub").textContent = sub;
+  if (portrait) o.querySelector(".pf-port").append(portrait);
+  document.body.append(o);
+  if (!muted) {
+    const N = [349.2, 440, 523.3, 698.5, 880];
+    N.forEach((f, i) => tone(f, { at: i * 0.09, dur: 1.4, vol: 0.05 }));
+    [523.3, 659.3, 784].forEach((f) => tone(f, { at: 0.5, dur: 2.2, vol: 0.035, attack: 0.15 }));
+  }
+  let stop = false;
+  if (!reducedMotion()) {
+    const c = document.createElement("canvas");
+    c.className = "pf-stars"; c.width = innerWidth; c.height = innerHeight;
+    o.append(c);
+    const ctx = c.getContext("2d");
+    const stars = Array.from({ length: 70 }, () => ({ x: Math.random() * innerWidth, y: -20 - Math.random() * innerHeight * 0.8, v: 1.2 + Math.random() * 2.2, r: 4 + Math.random() * 7, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.06, tw: Math.random() * 6, c: ["#ffd97d", "#ffe9b8", "#ffb26b", "#fff4d6"][(Math.random() * 4) | 0] }));
+    const star = (r) => { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); };
+    const draw = (t) => {
+      if (stop) return;
+      ctx.clearRect(0, 0, c.width, c.height);
+      for (const s of stars) {
+        s.y += s.v; s.x += Math.sin((s.y + s.tw * 40) / 60) * 0.6; s.rot += s.vr;
+        ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+        ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t / 180 + s.tw);
+        ctx.shadowColor = s.c; ctx.shadowBlur = 12; ctx.fillStyle = s.c; star(s.r);
+        ctx.restore();
+      }
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  }
+  const close = () => { if (o.classList.contains("out")) return; o.classList.add("out"); setTimeout(() => { stop = true; o.remove(); }, 600); };
+  o.onclick = close;
+  setTimeout(close, 3200);
+}

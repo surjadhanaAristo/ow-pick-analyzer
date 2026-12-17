@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overwatch Pick Analyzer</title>
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
@@ -96,7 +96,7 @@
   <section id="tab-daily" class="tab">
     <div class="row">
       <label>Role <select id="d-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
-      <p class="hint daily-rules">5 rounds, the same for everyone today. Always <b>All ranks</b> and <b>Normal</b> (8 choices), so your rank setting doesn't change it. Resets at midnight.</p>
+      <p class="hint daily-rules">5 rounds, the same for everyone today. Always <b>All ranks</b> and <b>Normal</b>: 8 random heroes each round, and the best answer is always one of them. Your rank setting doesn't change it. Resets at midnight.</p>
     </div>
     <div class="scoreboard daily-board">
       <div class="panel"><b id="d-round-no">1 / 5</b><span>Round</span></div>
@@ -148,6 +148,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>

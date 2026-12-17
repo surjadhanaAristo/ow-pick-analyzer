@@ -126,7 +126,7 @@ export function createEngine(data) {
       const pts = Math.max(-WEIGHTS.synergyCap, Math.min(WEIGHTS.synergyCap, duos.reduce((s, d) => s + (d.win - 50), 0) * WEIGHTS.synergy));
       const top = duos[0];
       const headline = top.win >= 54 ? `Great duo with ${name(top.a)}` : top.win >= 52 ? `Pairs well with ${name(top.a)}` : "Small duo bonus with your team";
-      const details = duos.map((d) => `**${name(d.a)}**: ${d.win}% win rate when played together${d.win >= 54 ? ", one of their best pairings" : d.win < 50 ? ", a bit below even" : ""}.`);
+      const details = duos.map((d) => `**${name(d.a)}**: ${d.win}% win rate together${d.win >= 54 ? ", one of their best pairings" : d.win < 50 ? ", a bit below even" : ""}. ${duoReason(h, hero[d.a], d.win)}`);
       if (pts === WEIGHTS.synergyCap) details.push("Duo bonus is capped so one partner can't outweigh everything else.");
       add("synergy", pts, headline, details);
     }
@@ -138,7 +138,9 @@ export function createEngine(data) {
       const fit = (h.style[k] - 60) / 40; // -1.5 .. +1
       const headline = fit >= 0.5 ? `Fits your team's ${k} style` : fit >= 0 ? `Works with your team's ${k} style` : `Clashes with your team's ${k} style`;
       const details = [
-        `Your teammates lean **${k}** (poke ${Math.round(ts.poke)}, rush ${Math.round(ts.rush)}, dive ${Math.round(ts.dive)}). ${STYLE_TEXT[k]}`,
+        `Your team leans **${k}** on average (poke ${Math.round(ts.poke)}, rush ${Math.round(ts.rush)}, dive ${Math.round(ts.dive)}). ${STYLE_TEXT[k]}`,
+        ...allies.filter((a) => hero[a]?.style).map((a) => { const st = hero[a].style, top = lean(st);
+          return `**${name(a)}** brings poke ${st.poke} · rush ${st.rush} · dive ${st.dive}, so they mostly add **${top}**.`; }),
         `${h.name} rates **${h.style[k]}/100** for ${k}${fit < 0 ? `, and is better at ${lean(h.style)}, so they may end up fighting separately from the team` : ", so they can follow the team's plan"}.`,
       ];
       add("style", fit * WEIGHTS.style, headline, details);
@@ -160,6 +162,25 @@ export function createEngine(data) {
 
     const score = round1(factors.reduce((s, f) => s + f.points, 0));
     return { heroId, score, factors };
+  }
+
+  const DOES = { poke: "fights from range", rush: "brawls up close", dive: "jumps onto targets" };
+  const WANTS = { poke: "hold an angle at range", rush: "walk in and brawl", dive: "dive the backline" };
+  // A likely reason two heroes do well (or badly) together, from their roles and play styles.
+  function duoReason(h, a, win) {
+    if (!h?.style || !a?.style) return "";
+    const kh = lean(h.style), ka = lean(a.style);
+    const good = win >= 50;
+    if (a.role === "support" && h.role !== "support" && good && a.style[kh] >= 60)
+      return `Likely because ${a.name} can back up ${h.name} and keep them alive when they ${WANTS[kh]}.`;
+    if (h.role === "support" && a.role !== "support" && good && h.style[ka] >= 60)
+      return `Likely because ${h.name} can back up ${a.name} and keep them alive when they ${WANTS[ka]}.`;
+    if (kh === ka) return good
+      ? `Likely because you both like to ${WANTS[kh]}, so you take the same fights at the same time.`
+      : `You both like to ${WANTS[kh]}, so the team can lack an answer when that plan doesn't work.`;
+    return good
+      ? `Likely because ${a.name} ${DOES[ka]} while ${h.name} ${DOES[kh]}, so you cover each other's weak spots.`
+      : `Likely because ${h.name} wants to ${WANTS[kh]} while ${a.name} wants to ${WANTS[ka]}, so you often end up fighting apart.`;
   }
 
   function styleNote(h, mode, better) {
@@ -189,18 +210,30 @@ export function createEngine(data) {
       .sort((a, b) => b.score - a.score);
   }
 
+  /**
+   * Grade a pick within a ranked list. Uses the better of two views:
+   *  - gap: how far below the best pick it is, relative to best-vs-worst spread
+   *  - place: #1 is always an A, #2 at least a B, #3 at least a C (when there are 4+ options)
+   */
+  const GRADES = ["A", "B", "C", "D", "F"];
+  function gradeRanked(ranked, heroId) {
+    const best = ranked[0], worst = ranked[ranked.length - 1];
+    const idx = ranked.findIndex((r) => r.heroId === heroId);
+    if (idx < 0) return "F";
+    const r = (best.score - ranked[idx].score) / Math.max(1, best.score - worst.score);
+    const gapG = r <= 0.1 ? 0 : r <= 0.25 ? 1 : r <= 0.45 ? 2 : r <= 0.65 ? 3 : 4;
+    const placeG = idx === 0 ? 0 : ranked.length >= 4 && idx <= 2 ? idx : 4;
+    return GRADES[Math.min(gapG, placeG)];
+  }
+
   /** Grade a pick against the best available pick of that role. */
   function gradePick(heroId, ctx, role) {
     const ranked = rankHeroes(ctx, { role });
     const best = ranked[0];
     const mine = ranked.find((r) => r.heroId === heroId) || scoreHero(heroId, ctx);
-    const gap = best.score - mine.score;
     const position = ranked.findIndex((r) => r.heroId === heroId) + 1;
-    const spread = Math.max(1, best.score - ranked[ranked.length - 1].score);
-    const r = gap / spread;
-    const grade = r <= 0.1 ? "A" : r <= 0.25 ? "B" : r <= 0.45 ? "C" : r <= 0.65 ? "D" : "F";
-    return { grade, gap: round1(gap), position, of: ranked.length, mine, best: ranked.slice(0, 3) };
+    return { grade: gradeRanked(ranked, heroId), gap: round1(best.score - mine.score), position, of: ranked.length, mine, best: ranked.slice(0, 3) };
   }
 
-  return { scoreHero, rankHeroes, gradePick, matchup, hero, map };
+  return { scoreHero, rankHeroes, gradePick, gradeRanked, matchup, hero, map };
 }
