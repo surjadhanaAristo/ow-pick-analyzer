@@ -1,5 +1,5 @@
-import { createEngine } from "./engine.js";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted } from "./fx.js";
+import { createEngine } from "./engine.js?v=5";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted } from "./fx.js?v=5";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
