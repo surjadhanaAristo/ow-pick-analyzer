@@ -32,6 +32,7 @@ const store = {
 const data = await (await fetch("data/ow-data.json")).json();
 const mapImages = await fetch("data/map-images.json").then((r) => r.json()).catch(() => ({}));
 const prevStats = await fetch("data/prev-stats.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+data.wiki = await fetch("data/wiki-matchups.json").then((r) => (r.ok ? r.json() : null)).catch(() => null); // see engine matchup()
 const E = createEngine(data);
 const heroes = data.heroes;
 const byRole = (role) => heroes.filter((h) => h.role === role).sort((a, b) => a.name.localeCompare(b.name));
@@ -1783,6 +1784,8 @@ async function h2hCard(id, oid) {
       el("div", { className: "h2h-mid" }, el("b", { textContent: verdict }),
         el("small", { textContent: `${r > 0 ? "+" : ""}${r} for ${h.name}${m.label ? " · " + (LABEL_SHORT[m.label] || m.label).toLowerCase() : ""}` })),
       el("div", { className: "h2h-side" + (W.id === oid && !res.even ? " win" : "") }, portrait(oid), el("b", { textContent: o.name }))),
+    m.disputed ? el("p", { className: "h2h-disputed" }, el("b", { textContent: "Sources disagree. " }),
+      `Player stats favor ${m.disputed.stats > 0 ? h.name : o.name} (${signed1(Math.abs(m.disputed.stats))}), but the Overwatch Wiki rates this a ${Math.abs(m.disputed.wiki) >= 5 ? "very " : ""}${m.disputed.wiki > 0 ? "strong" : "weak"} matchup for ${h.name}. The rating above averages the two.`) : null,
     el("div", { className: "h2h-cols" },
       el("div", {}, el("h4", { textContent: res.even ? "Why it's close" : `Why ${W.name} wins` }),
         why.length ? el("ul", { className: "htp" }, why.map((t) => el("li", {}, ...rich(t))))

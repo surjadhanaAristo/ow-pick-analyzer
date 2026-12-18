@@ -923,3 +923,4 @@ select:hover, input:hover { border-color: rgba(255, 127, 150, 0.45); }
 @media (min-width: 761px) and (max-width: 1240px) { .header-right > label { font-size: 0; gap: 0; } }
 @media (max-width: 760px) { h1 .logo { width: 30px; height: 30px; border-radius: 8px; } .aurora { opacity: 0.4; } }
 .header-right .dev-badge { margin-bottom: 9px; } .header-right .account-btn { margin-bottom: 1px; }
+.h2h-disputed { margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; font-size: 14px; background: rgba(255, 210, 122, 0.1); border: 1px solid rgba(255, 210, 122, 0.35); } .h2h-disputed b { color: #ffd27a; }

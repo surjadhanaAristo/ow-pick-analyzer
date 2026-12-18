@@ -41,12 +41,29 @@ export function createEngine(data) {
   const name = (id) => hero[id]?.name ?? id;
 
   // counters[a][b] = [rating, label]: positive means b beats a.
-  function matchup(h, e) {
+  function statsMatchup(h, e) {
     const r = data.counters[h]?.[e];
     if (r) return { rating: -r[0], label: r[0] > 0 ? r[1] : data.counters[e]?.[h]?.[1] };
     const r2 = data.counters[e]?.[h];
     if (r2) return { rating: r2[0], label: r2[0] > 0 ? r2[1] : null };
     return { rating: 0, label: null };
+  }
+  // The wiki's written matchup rating for h vs e (> 0: h favored), from h's page or else e's page.
+  function wikiMatchup(h, e) {
+    const w = data.wiki?.[h]?.[e];
+    if (w != null) return w;
+    const w2 = data.wiki?.[e]?.[h];
+    return w2 != null ? -w2 : null;
+  }
+  // Stats decide matchups. Where the wiki clearly says the opposite (strong vs weak), the two are averaged
+  // and the result is marked disputed, so the site can say the sources disagree.
+  function matchup(h, e) {
+    const m = statsMatchup(h, e), w = wikiMatchup(h, e);
+    if (w && m.rating && Math.sign(w) !== Math.sign(m.rating) && Math.abs(m.rating) >= 1) {
+      const avg = (m.rating + w) / 2, rating = Math.sign(avg) * Math.round(Math.abs(avg) * 10) / 10; // symmetric for h vs e and e vs h
+      return { rating, label: Math.sign(rating) === Math.sign(m.rating) ? m.label : null, disputed: { stats: m.rating, wiki: w } };
+    }
+    return m;
   }
 
   function duo(a, b) {
