@@ -285,7 +285,9 @@ footer a { color: var(--muted); }
 
 /* ---------- pool report ---------- */
 .report-summary { display: flex; gap: 24px; padding: 18px 20px; flex-wrap: wrap; align-items: center; }
-.sum-pool { display: flex; gap: 10px; flex-wrap: wrap; flex: 1; min-width: 220px; }
+.sum-pool-wrap { flex: 1; min-width: 220px; }
+.sum-pool { display: flex; gap: 10px; flex-wrap: wrap; }
+.sum-help { margin: 10px 0 0; font-size: 13px; }
 .sum-stats { display: flex; gap: 22px; flex-wrap: wrap; align-items: center; }
 .stat { display: flex; flex-direction: column; } .stat b { font: 700 34px/1 "Fredoka", sans-serif; color: var(--accent); } .stat span { font-size: 13px; color: var(--muted); font-weight: 700; max-width: 140px; }
 .style-bars { display: grid; gap: 6px; min-width: 220px; }
@@ -845,3 +847,8 @@ label[hidden] { display: none !important; }
   .vote-head .portrait { width: 48px; height: 48px; }
   .vote-head .big { font-size: 20px; }
 }
+/* priority heroes in the pool report */
+.pool-icon.prio::before { content: "★"; position: absolute; top: -6px; left: -4px; z-index: 1; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  font: 700 13px/1 "Fredoka", sans-serif; color: #2a1a12; background: linear-gradient(135deg, #ffe08a, var(--accent)); box-shadow: 0 0 0 2px var(--bg), 0 0 14px rgba(255, 208, 120, 0.7); }
+.pool-icon.prio .portrait { box-shadow: 0 0 0 2px #ffd27a, 0 0 16px rgba(255, 208, 120, 0.45); }
+.lr-main .protects { color: #ffd27a; font-weight: 700; }

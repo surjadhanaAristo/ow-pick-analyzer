@@ -3,7 +3,7 @@
 
 const STYLES = ["poke", "rush", "dive"];
 
-export function analyzePool(E, data, poolIds, role, rank = "All") {
+export function analyzePool(E, data, poolIds, role, rank = "All", { priority = [] } = {}) {
   const pool = poolIds.filter((id) => E.hero[id]?.role === role);
   const roleHeroes = data.heroes.filter((h) => h.role === role).map((h) => h.id);
   const tier = data.stats.byTier[rank] || data.stats.byTier.All;
@@ -41,16 +41,23 @@ export function analyzePool(E, data, poolIds, role, rank = "All") {
     .map((e) => ({ id: e, best: answers[e].id, rating: answers[e].r, pick: pickRate(e), weight: -answers[e].r * pickRate(e) }))
     .sort((a, b) => b.weight - a.weight);
 
-  // 3. Ban helper: enemies that beat most of your pool and are picked often
+  // 3. Ban helper: enemies that beat most of your pool and are picked often.
+  // Priority heroes (the ones you most want to play) count three times, and a hero who
+  // counters one of them gets a big boost, so the list protects them first.
+  const prio = pool.filter((id) => priority.includes(id));
+  const w = (id) => (prio.includes(id) ? 3 : 1);
+  const wsum = pool.reduce((s, id) => s + w(id), 0);
   const bans = enemies
     .filter((e) => !pool.includes(e))
     .map((e) => {
-      const rs = pool.map((id) => E.matchup(id, e).rating);
-      const beaten = rs.filter((r) => r <= -1).length;
-      const avg = rs.reduce((s, r) => s + Math.max(0, -r), 0) / rs.length;
-      return { id: e, beaten, of: pool.length, avg, pick: pickRate(e), banRate: tier[e]?.ban ?? 0, weight: avg * pickRate(e) };
+      const rs = pool.map((id) => ({ id, r: E.matchup(id, e).rating }));
+      const beaten = rs.filter((x) => x.r <= -1).length;
+      const avg = rs.reduce((s, x) => s + Math.max(0, -x.r) * w(x.id), 0) / wsum;
+      const hits = rs.filter((x) => prio.includes(x.id) && x.r <= -1).sort((a, b) => a.r - b.r).map((x) => ({ id: x.id, r: x.r }));
+      const boost = 1 + hits.reduce((s, x) => s + Math.min(3, -x.r) * 0.5, 0);
+      return { id: e, beaten, of: pool.length, avg, pick: pickRate(e), banRate: tier[e]?.ban ?? 0, protects: hits, weight: avg * pickRate(e) * boost };
     })
-    .filter((b) => b.avg > 0.5)
+    .filter((b) => b.avg > 0.5 || b.protects.length)
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 5);
 
@@ -77,5 +84,5 @@ export function analyzePool(E, data, poolIds, role, rank = "All") {
     .slice(0, 3);
 
   const coverage = maps.filter((m) => m.grade === "A" || m.grade === "B").length;
-  return { role, pool, maps, modes, threats: threats.slice(0, 6), threatCount: threats.length, bans, style, suggestions, coverage };
+  return { role, pool, priority: prio, maps, modes, threats: threats.slice(0, 6), threatCount: threats.length, bans, style, suggestions, coverage };
 }

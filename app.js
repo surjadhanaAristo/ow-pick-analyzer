@@ -1473,7 +1473,7 @@ function renderReport(calm = false) {
   const body = $("r-body");
   body.innerHTML = "";
   body.classList.toggle("calm", calm); // skip the entrance animations when re-rendering after an edit
-  const rep = analyzePool(E, data, ids, role, $("rank").value);
+  const rep = analyzePool(E, data, ids, role, $("rank").value, { priority: priorityOf(poolName) });
   body.append(poolEditor(poolName, role));
   if (rep.empty) {
     body.append(el("div", { className: "panel empty-report" }, el("h3", { textContent: `No ${ROLE_LABEL[role].toLowerCase()} heroes in "${poolName}"` }),
@@ -1483,11 +1483,15 @@ function renderReport(calm = false) {
   const max = Math.max(...Object.values(rep.style), 1);
   // Summary
   body.append(el("div", { className: "panel report-summary" },
-    el("div", { className: "sum-pool" }, rep.pool.map((id, i) => {
-      const b = el("button", { className: "mini pool-icon remove", style: `--i:${i}`, title: `Remove ${E.hero[id].name} from "${poolName}"`, ariaLabel: `Remove ${E.hero[id].name}` }, portrait(id), E.hero[id].name);
-      b.onclick = () => editReportPool(poolName, id, false);
-      return b;
-    })),
+    el("div", { className: "sum-pool-wrap" },
+      el("div", { className: "sum-pool" }, rep.pool.map((id, i) => {
+        const star = rep.priority.includes(id);
+        const b = el("button", { className: "mini pool-icon remove" + (star ? " prio" : ""), style: `--i:${i}`,
+          title: `${star ? "Priority hero. " : ""}Click to remove ${E.hero[id].name}, double-click to ${star ? "unmark" : "mark"} as priority`, ariaLabel: `${E.hero[id].name}${star ? ", priority" : ""}` }, portrait(id), E.hero[id].name);
+        onSingleOrDouble(b, () => editReportPool(poolName, id, false), () => togglePriority(poolName, id));
+        return b;
+      })),
+      el("p", { className: "hint sum-help", textContent: "Click a hero to remove them. Double-click (or double-tap) to mark a priority hero ★: ban suggestions protect them first." })),
     el("div", { className: "sum-stats" },
       stat(`${rep.coverage}/30`, "maps covered well"),
       stat(String(rep.threatCount), "enemy heroes with no good answer"),
@@ -1517,7 +1521,9 @@ function renderReport(calm = false) {
         : el("p", { className: "hint", textContent: "Nothing hard counters your whole pool. Nice!" })),
     el("div", {}, el("h2", { className: "rep-h" }, "Who to ", el("span", { textContent: "ban" })),
       rep.bans.length ? el("div", { className: "panel list" }, rep.bans.map((b, i) => el("div", { className: "list-row", style: `--i:${i}` }, el("div", { className: "ban-n", textContent: i + 1 }), portrait(b.id),
-        el("div", { className: "lr-main" }, el("b", { textContent: E.hero[b.id].name }), el("span", { textContent: `Beats ${b.beaten} of your ${b.of} · picked ${b.pick}% · banned ${b.banRate}%` })))))
+        el("div", { className: "lr-main" }, el("b", { textContent: E.hero[b.id].name }),
+          b.protects.length ? el("span", { className: "protects", textContent: `★ Protects ${b.protects.map((x) => `${E.hero[x.id].name} (${signed1(x.r)})`).join(", ")}` }) : null,
+          el("span", { textContent: `Beats ${b.beaten} of your ${b.of} · picked ${b.pick}% · banned ${b.banRate}%` })))))
         : el("p", { className: "hint", textContent: "No ban stands out for this pool." }))));
   // Map coverage
   body.append(el("h2", { className: "rep-h" }, "Map ", el("span", { textContent: "coverage" })));
@@ -1530,6 +1536,25 @@ function renderReport(calm = false) {
         el("div", { className: "mt-text" }, el("b", { textContent: E.map[m.mapId].name }), el("span", { textContent: `Play ${E.hero[m.best].name}` + (m.gap > 1 ? ` · ${E.hero[m.top].name} is better` : "") }))));
     return tile;
   })));
+}
+// Priority heroes per pool: double-click a hero in the report to star them.
+const priorityOf = (poolName) => (store.get("poolPriority", {})[poolName] || []).filter((id) => (pools[poolName] || []).includes(id));
+function togglePriority(poolName, id) {
+  const all = store.get("poolPriority", {}), set = new Set(all[poolName] || []);
+  set.has(id) ? set.delete(id) : set.add(id);
+  all[poolName] = [...set]; store.set("poolPriority", all);
+  sfx.select();
+  const y = scrollY; renderReport(true); scrollTo({ top: y });
+}
+// One click and a double click (or double tap) do different things, so wait briefly before acting on one click.
+function onSingleOrDouble(node, single, double, wait = 280) {
+  let timer = null;
+  node.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (timer) { clearTimeout(timer); timer = null; double(); return; }
+    timer = setTimeout(() => { timer = null; single(); }, wait);
+  });
+  node.addEventListener("dblclick", (e) => e.preventDefault());
 }
 // Add or remove one hero from the report's pool (same storage as My pools) and re-render in place.
 function editReportPool(poolName, id, add) {
