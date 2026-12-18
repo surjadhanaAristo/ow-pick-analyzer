@@ -697,3 +697,11 @@ label[hidden] { display: none !important; }
 .skin-result .verdict { flex-wrap: wrap; }
 @media (max-width: 760px) { .skin-stage { grid-template-columns: minmax(0, 1fr); } .skin-frame { max-height: 62vh; aspect-ratio: auto; height: min(92vw, 62vh); } .key-num { display: none; } }
 .skin-result .verdict { margin: 0; gap: 14px; } .skin-result .verdict .grade { width: 56px; height: 56px; font-size: 32px; }
+/* pool report: edit in place */
+.pool-edit { padding: 12px 16px; margin-bottom: 16px; }
+.pool-edit summary { cursor: pointer; font-family: "Fredoka", sans-serif; }
+.pool-edit summary::marker { color: var(--accent); }
+.pool-edit summary .hint { font-family: inherit; font-size: 13px; }
+.pool-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 12px; }
+#r-body.calm [style*="--i"], #r-body.calm .panel { animation: none !important; }
+.sugg-head .sugg-add { margin-left: auto; padding: 6px 12px; font-size: 13px; min-height: 0; }

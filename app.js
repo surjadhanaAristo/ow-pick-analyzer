@@ -1128,16 +1128,18 @@ $("c-share").onclick = async () => {
 
 // ---------- pool report ----------
 const STYLE_LABEL = { poke: "Poke", rush: "Rush (brawl)", dive: "Dive" };
-function renderReport() {
+function renderReport(calm = false) {
   const poolName = $("r-pool").value || activePool;
   const ids = pools[poolName] || [];
   let role = $("r-role").value;
   const body = $("r-body");
   body.innerHTML = "";
+  body.classList.toggle("calm", calm); // skip the entrance animations when re-rendering after an edit
   const rep = analyzePool(E, data, ids, role, $("rank").value);
+  body.append(poolEditor(poolName, role));
   if (rep.empty) {
     body.append(el("div", { className: "panel empty-report" }, el("h3", { textContent: `No ${ROLE_LABEL[role].toLowerCase()} heroes in "${poolName}"` }),
-      el("p", { className: "hint", textContent: "Pick another role above, or add heroes in My pools." })));
+      el("p", { className: "hint", textContent: "Add some with \"Edit this pool\" above, or pick another role." })));
     return;
   }
   const max = Math.max(...Object.values(rep.style), 1);
@@ -1159,8 +1161,10 @@ function renderReport() {
     if (s.mapsImproved.length) reasons.push(`Better on ${s.mapsImproved.map((m) => E.map[m.mapId].name).join(", ")}.`);
     if (s.styleFill.length) reasons.push(`Adds ${s.styleFill.map((x) => STYLE_LABEL[x.k].toLowerCase()).join(" and ")} your pool is missing.`);
     if (!reasons.length) reasons.push("A small all-round upgrade.");
+    const add = el("button", { className: "sugg-add", textContent: "+ Add", title: `Add ${E.hero[s.id].name} to "${poolName}"` });
+    add.onclick = () => { pools[poolName] = [...new Set([...(pools[poolName] || []), s.id])]; sfx.select(); savePools(); renderPoolGrid(); renderCustom(false); const y = scrollY; renderReport(true); scrollTo({ top: y }); };
     return el("div", { className: "panel sugg" + (i === 0 ? " top" : ""), style: `--i:${i}` },
-      el("div", { className: "sugg-head" }, portrait(s.id), el("div", {}, el("b", { textContent: E.hero[s.id].name }), el("span", { className: "hint", textContent: i === 0 ? "Top pick" : `Option ${i + 1}` }))),
+      el("div", { className: "sugg-head" }, portrait(s.id), el("div", {}, el("b", { textContent: E.hero[s.id].name }), el("span", { className: "hint", textContent: i === 0 ? "Top pick" : `Option ${i + 1}` })), add),
       el("ul", {}, reasons.map((t) => el("li", { textContent: t }))));
   })));
   // Threats + bans
@@ -1184,6 +1188,31 @@ function renderReport() {
         el("div", { className: "mt-text" }, el("b", { textContent: E.map[m.mapId].name }), el("span", { textContent: `Play ${E.hero[m.best].name}` + (m.gap > 1 ? ` · ${E.hero[m.top].name} is better` : "") }))));
     return tile;
   })));
+}
+// Add or remove heroes from the report's pool without leaving the tab (same storage as My pools).
+let poolEditOpen = false;
+function poolEditor(poolName, role) {
+  const set = new Set(pools[poolName] || []);
+  const list = byRole(role);
+  const count = list.filter((h) => set.has(h.id)).length;
+  const box = el("details", { className: "panel pool-edit", open: poolEditOpen },
+    el("summary", {}, el("b", { textContent: `Edit "${poolName}"` }), el("span", { className: "hint", textContent: ` · ${count} of ${list.length} ${ROLE_LABEL[role].toLowerCase()} heroes. Click to add or remove; the report updates right away.` })));
+  box.addEventListener("toggle", () => { poolEditOpen = box.open; });
+  const grid = el("div", { className: "pool-edit-grid" });
+  for (const h of list) {
+    const b = el("button", { className: "pool-hero" + (set.has(h.id) ? " on" : ""), title: set.has(h.id) ? `Remove ${h.name}` : `Add ${h.name}` }, portrait(h.id), h.name);
+    b.onclick = () => {
+      set.has(h.id) ? (set.delete(h.id), sfx.click()) : (set.add(h.id), sfx.select());
+      pools[poolName] = [...set];
+      savePools(); renderPoolGrid(); renderCustom(false);
+      const y = scrollY;
+      renderReport(true);
+      scrollTo({ top: y });
+    };
+    grid.append(b);
+  }
+  box.append(grid);
+  return box;
 }
 function stat(big, label) { return el("div", { className: "stat" }, el("b", { textContent: big }), el("span", { textContent: label })); }
 function refreshReportControls() {
