@@ -743,10 +743,9 @@ label[hidden] { display: none !important; }
 .sugg-head .pool-icon.add::after { top: -2px; right: -2px; }
 @media (hover: none) { .pool-icon.remove::after { opacity: 0.85; transform: scale(0.85); } }
 /* skins mode (challenge + daily): cropped image that zooms out on reveal */
-.skin-zoom { position: absolute; inset: 0; display: grid; place-items: center; transition: transform 0.9s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
-.skin-zoom .skin-img { width: 92%; height: 92%; }
+.skin-zoom { position: absolute; inset: 0; display: grid; place-items: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.skin-zoom .skin-img { width: 100%; height: 100%; display: block; }
 .skin-tags { margin: 0; }
-@media (prefers-reduced-motion: reduce) { .skin-zoom { transition: none; } }
 /* how to play: job + style cards */
 .htp-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .htp-card { padding: 14px 16px; border-radius: 16px; background: rgba(0, 0, 0, 0.18); border: 1px solid var(--line); }

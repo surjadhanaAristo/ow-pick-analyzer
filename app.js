@@ -1115,7 +1115,76 @@ document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click
 // ---------- Skins mode (Challenge and Daily): guess the hero from a cropped skin image ----------
 // Skin list and images come from the Overwatch Wiki (scripts/fetch_skins.py). Easy/Medium/Hard show a
 // large/medium/tiny random piece of the image; the whole skin is revealed after you answer.
-const CROP = { easy: { scale: 1.8, width: 700, mult: 1 }, normal: { scale: 3.1, width: 1000, mult: 1.5 }, hard: { scale: 5.8, width: 1400, mult: 2 } };
+// scale = how far the crop is zoomed in: Easy shows about 40% of the image's width, Medium 22%, Hard 12%.
+const CROP = { easy: { scale: 2.5, width: 1000, mult: 1 }, normal: { scale: 4.5, width: 1400, mult: 1.5 }, hard: { scale: 8.3, width: 2000, mult: 2 } };
+// A canvas that shows a zoomed piece of the image, centered on a spot that isn't empty background.
+// Returns the element, with .reveal() to animate out to the whole image.
+function skinCanvas(src, scale, rand, onFail) {
+  const wrap = el("div", { className: "skin-zoom" });
+  const cv = el("canvas", { className: "skin-img", ariaLabel: "A hero skin, cropped" });
+  cv.setAttribute("role", "img");
+  wrap.append(cv);
+  for (const ev of ["contextmenu", "dragstart", "selectstart"]) wrap.addEventListener(ev, (e) => e.preventDefault());
+  const img = new Image();
+  img.crossOrigin = "anonymous"; img.referrerPolicy = "no-referrer";
+  let cur = scale, fx = 0.5, fy = 0.4, ready = false;
+  const draw = () => {
+    if (!ready || !cv.isConnected) return;
+    const r = wrap.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    const W = Math.max(1, Math.round(r.width * dpr)), H = Math.max(1, Math.round(r.height * dpr));
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const g = cv.getContext("2d");
+    g.clearRect(0, 0, W, H);
+    // Fit the whole image in 92% of the frame, then zoom in around the chosen spot.
+    const fit = Math.min((W * 0.92) / img.width, (H * 0.92) / img.height);
+    const iw = img.width * fit, ih = img.height * fit, ix = (W - iw) / 2, iy = (H - ih) / 2;
+    const px = ix + fx * iw, py = iy + fy * ih; // the spot, in canvas pixels
+    // At full zoom the spot sits in the middle; at scale 1 everything is back in place.
+    const t = (cur - 1) / Math.max(0.001, scale - 1);
+    const cx = px + (W / 2 - px) * t, cy = py + (H / 2 - py) * t;
+    g.imageSmoothingQuality = "high";
+    g.setTransform(cur, 0, 0, cur, cx - px * cur, cy - py * cur);
+    g.drawImage(img, ix, iy, iw, ih);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  };
+  img.onload = () => {
+    // Pick a spot on the hero: sample a small copy and keep points that are mostly opaque.
+    try {
+      const S = 48, c = document.createElement("canvas"); c.width = S; c.height = S;
+      const g = c.getContext("2d"); g.drawImage(img, 0, 0, S, S);
+      const a = g.getImageData(0, 0, S, S).data;
+      // Skins sit on a plain backdrop: a pixel counts as "hero" if it's solid and far from the average edge color.
+      const edge = [0, 0, 0]; let en = 0;
+      for (let i = 0; i < S; i++) for (const [x, y] of [[i, 0], [i, S - 1], [0, i], [S - 1, i]]) { const k = (y * S + x) * 4; edge[0] += a[k]; edge[1] += a[k + 1]; edge[2] += a[k + 2]; en++; }
+      edge.forEach((v, i) => (edge[i] = v / en));
+      const hero = (x, y) => { const k = (y * S + x) * 4; return a[k + 3] > 200 && Math.hypot(a[k] - edge[0], a[k + 1] - edge[1], a[k + 2] - edge[2]) > 55; };
+      const r = Math.max(1, Math.round(S / scale / 3)); // about half a crop around the spot
+      const spots = [];
+      // Skin shots have the hero standing in the middle, so only look near the center column.
+      for (let y = Math.round(S * 0.12); y < S * 0.8; y++) for (let x = Math.round(S * 0.4); x <= S * 0.6; x++) {
+        let on = 0, n = 0;
+        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const yy = y + dy, xx = x + dx; if (yy < 0 || xx < 0 || yy >= S || xx >= S) continue; n++; if (hero(xx, yy)) on++; }
+        spots.push([on / n, x / S, y / S]);
+      }
+      spots.sort((p, q) => q[0] - p[0]);
+      const good = spots.filter((sp) => sp[0] >= 0.6);
+      const from = good.length >= 6 ? good : spots.slice(0, Math.max(6, Math.round(spots.length * 0.25)));
+      if (from.length) [, fx, fy] = from[Math.floor(rand() * from.length)];
+      else { fx = 0.3 + rand() * 0.4; fy = 0.18 + rand() * 0.52; }
+    } catch { fx = 0.3 + rand() * 0.4; fy = 0.18 + rand() * 0.52; }
+    ready = true; draw(); cv.classList.add("in");
+  };
+  img.onerror = onFail;
+  img.src = src;
+  const ro = new ResizeObserver(draw); ro.observe(wrap);
+  wrap.reveal = () => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { cur = 1; draw(); return; }
+    const t0 = performance.now(), from = cur;
+    const step = (t) => { const k = Math.min(1, (t - t0) / 900), e = 1 - Math.pow(1 - k, 3); cur = from + (1 - from) * e; draw(); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  };
+  return wrap;
+}
 let skinData = null;
 const badSkins = new Set();
 async function loadSkins() {
@@ -1152,12 +1221,10 @@ async function newSkinRound(kind, { quiet = false, diffKey = "normal" } = {}) {
   const decoys = rshuffle(pool.filter((h) => h.id !== hero.id && h.role === hero.role)).slice(0, 3);
   const options = rshuffle([hero, ...decoys]);
   const crop = CROP[diffKey] || CROP.normal;
-  const ox = 30 + rand() * 40, oy = 18 + rand() * 52; // stay near the middle, where the hero usually stands
   const round = { kind, skins: true, hero: hero.id, skin, daily, diffKey, crop };
-  const img = el("img", { className: "skin-img", alt: "A hero skin, cropped", referrerPolicy: "no-referrer", src: skin.img.replace(/scale-to-width-down\/\d+/, "scale-to-width-down/" + crop.width) });
-  const zoom = el("div", { className: "skin-zoom", style: `transform-origin:${ox}% ${oy}%;transform:scale(${crop.scale})` }, img);
-  img.onerror = () => { badSkins.add(skin.img); if (area.token === token && area.state === "picking") newSkinRound(kind, { quiet: true, diffKey }); };
-  img.onload = () => img.classList.add("in");
+  // The skin is drawn on a canvas: only the cropped piece is ever on screen, and there's no <img> to drag or open.
+  const zoom = skinCanvas(skin.img.replace(/scale-to-width-down\/\d+/, "scale-to-width-down/" + crop.width), crop.scale, rand,
+    () => { badSkins.add(skin.img); if (area.token === token && area.state === "picking") newSkinRound(kind, { quiet: true, diffKey }); });
   const frame = el("div", { className: "panel skin-frame" }, el("div", { className: "skin-glow" }), zoom,
     el("div", { className: "skin-caption", textContent: "Whose skin is this?" }));
   const grid = el("div", { className: "choices skin-choices" });
@@ -1186,7 +1253,7 @@ function answerSkin(id, round, { grid, frame, zoom }) {
   const picked = grid.querySelector(`[data-id="${id}"]`);
   picked.classList.add("picked");
   grid.querySelector(`[data-id="${round.hero}"]`).classList.add("best");
-  zoom.classList.add("reveal"); zoom.style.transform = "scale(1)"; // show the whole skin
+  zoom.reveal(); // zoom out to the whole skin
   const grade = right ? "S" : "F";
   const pts = right ? Math.round(100 * round.crop.mult) : 0;
   const prevStreak = game.streak;
