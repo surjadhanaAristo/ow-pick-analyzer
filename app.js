@@ -170,6 +170,25 @@ $("footer").innerHTML = `Data snapshot ${data.meta.builtAt}. Win, pick and ban r
 // Soft click on every button and select.
 document.addEventListener("pointerdown", (e) => { if (e.target.closest("select")) sfx.click(); });
 
+// ---------- dev mode (hidden, local only) ----------
+// Turn on with ?dev=1 in the address bar or by typing "dev" anywhere on the page; ?dev=0 or the badge turns it off.
+// Saved in this browser only. It adds engine details, like why each Daily pick ranks above the next.
+const devParam = new URLSearchParams(location.search).get("dev");
+if (devParam === "1" || devParam === "0") store.set("dev", devParam === "1");
+let devMode = store.get("dev", false);
+const devBadge = el("button", { className: "dev-badge", textContent: "DEV", title: "Dev mode is on. Click to turn it off." });
+document.querySelector(".header-right").prepend(devBadge);
+const paintDev = () => { devBadge.hidden = !devMode; document.body.classList.toggle("dev", devMode); };
+function setDev(on) { devMode = on; store.set("dev", on); paintDev(); sfx.select(); }
+devBadge.onclick = () => setDev(false);
+let devKeys = "";
+addEventListener("keydown", (e) => {
+  if (e.target.matches?.("input, select, textarea") || e.key.length !== 1) return;
+  devKeys = (devKeys + e.key.toLowerCase()).slice(-3);
+  if (devKeys === "dev") { devKeys = ""; setDev(!devMode); }
+});
+paintDev();
+
 // ---------- pools ----------
 let pools = store.get("pools", null) || { "My pool": heroes.map((h) => h.id) };
 let activePool = store.get("activePool", Object.keys(pools)[0]);
@@ -678,6 +697,21 @@ function renderHistory() {
     box.append(row);
   });
 }
+// Dev mode: for each pick in order, what it had over the next one down.
+function devLadder(round, ranked) {
+  const box = el("details", { className: "panel dev-ladder", open: true },
+    el("summary", {}, el("span", { className: "dev-tag", textContent: "DEV" }), " Why each pick ranks above the next"));
+  for (let i = 0; i < ranked.length - 1; i++) {
+    const a = ranked[i], b = ranked[i + 1];
+    const diffs = factorDiffs(round, a, b);
+    box.append(el("div", { className: "dev-row" },
+      el("div", { className: "dev-pair" }, el("b", { textContent: `#${i + 1} ${E.hero[a.heroId].name}` }), " over ", el("b", { textContent: `#${i + 2} ${E.hero[b.heroId].name}` }),
+        el("span", { className: "dev-gap", textContent: ` by ${signed1(a.score - b.score)} (${a.score} vs ${b.score})` })),
+      el("div", { className: "diff-chips" }, diffs.length ? diffs.map((d) => el("span", { className: "diff-chip " + (d.d > 0 ? "good" : "bad"), textContent: d.text }))
+        : el("span", { className: "hint", textContent: "Every factor within 0.5; it's a near tie." }))));
+  }
+  return box;
+}
 // End-of-run review: every round where you missed the top pick, and what the best pick had over yours.
 function runReview(log) {
   const misses = log.filter((h) => h.pick !== h.best);
@@ -962,6 +996,7 @@ function reveal(id, round, grid) {
     id !== best.heroId ? resultCard(best, { open: true, grade: "S", i: 1, max }) : null,
     el("div", { className: "section-label", textContent: "All choices ranked" }),
     ...ranked.map((r, i) => resultCard(r, { i: i + 2, max, why: round.bans ? null : { ctx, role, among: choices } })),
+    devMode && daily ? devLadder(round, ranked) : null,
   ].filter(Boolean);
   root.append(verdict, ...rest);
   renderHistory();

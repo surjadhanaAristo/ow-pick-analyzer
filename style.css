@@ -802,3 +802,11 @@ label[hidden] { display: none !important; }
 .bm-tips .htp { margin: 0; padding-left: 16px; display: grid; gap: 5px; }
 .bm-tips b { color: var(--accent); }
 @media (max-width: 760px) { #h-mapmodes { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; } #h-mapmodes::-webkit-scrollbar { display: none; } #h-mapmodes button { flex: none; } #tab-maps .rep-h { margin-top: 4px; } }
+/* dev mode */
+.dev-badge { min-height: 0; padding: 4px 10px; font: 800 12px "Fredoka", sans-serif; letter-spacing: 0.08em; color: #2a1a12; background: #b9f0ff; border: 0; border-radius: 999px; }
+.dev-badge[hidden] { display: none; }
+.dev-ladder { margin-top: 16px; padding: 12px 16px; border-color: rgba(185, 240, 255, 0.35); display: grid; gap: 10px; }
+.dev-ladder summary { cursor: pointer; font: 600 16px "Fredoka", sans-serif; }
+.dev-tag { font: 800 11px "Fredoka", sans-serif; padding: 2px 8px; border-radius: 999px; background: #b9f0ff; color: #2a1a12; letter-spacing: 0.08em; }
+.dev-row { display: grid; gap: 6px; padding: 8px 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.18); }
+.dev-pair { font-size: 14px; } .dev-gap { color: var(--muted); }
