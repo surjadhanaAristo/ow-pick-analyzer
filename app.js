@@ -507,7 +507,7 @@ $("g-diff").value = store.get("gDiff", "normal");
 $("d-role").value = store.get("dRole", "damage"); $("d-diff").value = store.get("dDiff", "hard");
 const runKey = () => { const m = $("g-mode").value; return [m, $("g-role").value, m === "infinite" ? $("g-diff").value : activePool, $("rank").value].join("|"); };
 function resetRun() {
-  Object.assign(game, { score: 0, streak: 0, rounds: 0, key: runKey(), over: false, runBest: 0, saved: null });
+  Object.assign(game, { score: 0, streak: 0, rounds: 0, key: runKey(), over: false, runBest: 0, saved: null, log: [] });
   renderBoard();
 }
 
@@ -549,19 +549,101 @@ function renderDailyBoard(d) {
   g.innerHTML = "";
   for (let i = 0; i < DAILY_ROUNDS; i++) g.append(el("div", { className: "grade " + (d.grades[i] || "empty"), textContent: d.grades[i] || "·" }));
 }
+const MODE_NAME = { endless: "Endless", timed: "Timed", bans: "Ban phase", infinite: "Infinite", daily: "Daily" };
+const signed1 = (n) => (n > 0 ? "+" : n < 0 ? "−" : "±") + Math.abs(Math.round(n * 10) / 10);
+// Everything needed to replay a round later: both teams, the top 3 with reasons, and why the best beat your pick.
+function roundDetail(round, ranked, id) {
+  const { ctx, role, bans } = round;
+  const brief = (r) => ({ id: r.heroId, score: r.score, reasons: [...r.factors].filter((f) => Math.abs(f.points) >= 0.5).sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 3).map((f) => ({ k: f.key, p: f.points, h: f.headline ?? f.text })) });
+  const mine = id ? ranked.find((r) => r.heroId === id) : null;
+  return { role, rank: ctx.rank, allies: ctx.allies, enemies: bans ? [] : ctx.enemies, bans: !!bans,
+    top: ranked.slice(0, 3).map(brief), mine: mine ? brief(mine) : null, diffs: id && id !== ranked[0].heroId ? factorDiffs(round, ranked[0], mine) : [] };
+}
+// "+6 Matchups vs Winston": how much more each factor gave the best pick than yours, and the hero behind it.
+function factorDiffs(round, best, mine) {
+  const pts = (r) => Object.fromEntries(r.factors.map((f) => [f.key, f.points]));
+  const pb = pts(best), pm = pts(mine);
+  const { ctx, bans } = round;
+  const foes = bans ? ctx.allies : ctx.enemies, friends = bans ? [] : ctx.allies;
+  const your = bans ? "your " : "";
+  const out = [];
+  for (const k of Object.keys(FACTOR_LABEL)) {
+    const d = Math.round(((pb[k] || 0) - (pm[k] || 0)) * 10) / 10;
+    if (Math.abs(d) < 0.5) continue;
+    let who = "";
+    if (k === "counters" && foes.length) {
+      const swing = foes.map((e) => ({ e, v: E.matchup(best.heroId, e).rating - E.matchup(mine.heroId, e).rating })).sort((a, b) => (d > 0 ? b.v - a.v : a.v - b.v))[0];
+      if (swing && Math.abs(swing.v) >= 1) who = ` vs ${your}${E.hero[swing.e].name}`;
+    } else if (k === "synergy" && friends.length) {
+      const swing = friends.map((a) => ({ a, v: (E.duo(best.heroId, a) ?? 50) - (E.duo(mine.heroId, a) ?? 50) })).sort((x, y) => (d > 0 ? y.v - x.v : x.v - y.v))[0];
+      if (swing && Math.abs(swing.v) >= 1) who = ` with ${E.hero[swing.a].name}`;
+    } else if (k === "map") who = ` on ${E.map[ctx.mapId].name}`;
+    else if (k === "rank") who = ctx.rank === "All" ? " across all ranks" : ` in ${ctx.rank}`;
+    out.push({ k, d, text: `${signed1(d)} ${FACTOR_LABEL[k]}${who}` });
+  }
+  return out.sort((a, b) => b.d - a.d);
+}
+function teamStrip(label, ids, cls, you = null) {
+  return el("div", { className: "hd-team " + cls }, el("span", { className: "hd-label", textContent: label }),
+    el("div", { className: "hd-minis" }, ids.map((id) => el("span", { className: "hd-mini", title: E.hero[id]?.name ?? id }, portrait(id))),
+      you ? el("span", { className: "hd-mini you", title: "Your pick" }, you) : null));
+}
+function historyDetail(h) {
+  const body = el("div", { className: "hist-detail" });
+  if (!h.top) { body.append(el("p", { className: "hint", textContent: "This round was played before details were saved." })); return body; }
+  const mapLine = `${E.map[h.map]?.name ?? h.map} · ${E.map[h.map]?.mode ?? ""}${h.side ? " · " + (h.side === "attack" ? "Attacking" : "Defending") : ""} · ${h.rank === "All" ? "All ranks" : h.rank}`;
+  body.append(el("div", { className: "hd-map", textContent: mapLine }));
+  if (h.bans) body.append(teamStrip("Your team", h.allies, "ally"));
+  else body.append(teamStrip("Your team", h.allies, "ally", h.pick ? portrait(h.pick) : el("div", { className: "portrait", textContent: "⏱" })), teamStrip("Enemy team", h.enemies, "enemy"));
+  body.append(el("div", { className: "hd-you" }, el("div", { className: "grade " + h.grade, textContent: h.grade }),
+    el("span", {}, h.pick ? el("b", { textContent: E.hero[h.pick]?.name }) : "Time ran out",
+      h.mine ? ` scored ${h.mine.score > 0 ? "+" : ""}${h.mine.score}` : "", h.pick === h.best ? ", the top pick." : ".")));
+  body.append(el("div", { className: "hd-top" }, h.top.map((t, i) => el("div", { className: "hd-top-row" + (t.id === h.pick ? " mine" : "") },
+    el("span", { className: "hd-rank", textContent: "#" + (i + 1) }), heroLink(t.id),
+    el("div", { className: "hd-top-main" }, el("b", {}, E.hero[t.id]?.name, el("span", { className: "hd-score " + (t.score >= 0 ? "pos" : "neg"), textContent: ` ${t.score > 0 ? "+" : ""}${t.score}` })),
+      el("ul", {}, t.reasons.map((r) => el("li", { className: r.p > 0 ? "good" : "bad" }, el("b", { textContent: `${signed1(r.p)} ${FACTOR_LABEL[r.k]}` }), " ", ...rich(r.h)))))))));
+  if (h.diffs?.length) body.append(diffBlock(h));
+  return body;
+}
+function diffBlock(h) {
+  return el("div", { className: "hd-diffs" }, el("span", { className: "hd-label", textContent: `Why ${E.hero[h.best]?.name} beat ${E.hero[h.pick]?.name}` }),
+    el("div", { className: "diff-chips" }, h.diffs.map((d) => el("span", { className: "diff-chip " + (d.d > 0 ? "good" : "bad"), textContent: d.text }))));
+}
 function renderHistory() {
   const box = $("g-history");
   box.innerHTML = "";
   if (!roundHistory.length) { box.append(el("p", { className: "hint", textContent: "Your last rounds will show up here." })); return; }
   roundHistory.slice(0, 20).forEach((h, i) => {
-    box.append(el("div", { className: "hist-row", style: `--i:${i}` },
-      el("div", { className: "grade " + h.grade, textContent: h.grade }),
-      h.pick ? portrait(h.pick) : el("div", { className: "portrait", textContent: "⏱" }),
-      el("div", { className: "hist-main" },
-        el("b", { textContent: h.pick ? E.hero[h.pick]?.name : "Time ran out" }),
-        el("span", { textContent: `${E.map[h.map]?.name ?? h.map}${h.side ? " · " + h.side : ""} · ${h.mode}${h.pick !== h.best ? " · best was " + (E.hero[h.best]?.name ?? "") : ""}` })),
-      el("div", { className: "hist-pts", textContent: "+" + h.pts })));
+    const row = el("details", { className: "hist-item", style: `--i:${i}` },
+      el("summary", { className: "hist-row" },
+        el("div", { className: "grade " + h.grade, textContent: h.grade }),
+        h.pick ? portrait(h.pick) : el("div", { className: "portrait", textContent: "⏱" }),
+        el("div", { className: "hist-main" },
+          el("b", { textContent: h.pick ? E.hero[h.pick]?.name : "Time ran out" }),
+          el("span", { textContent: `${E.map[h.map]?.name ?? h.map}${h.side ? " · " + h.side : ""} · ${MODE_NAME[h.mode] ?? h.mode}${h.pick !== h.best ? " · best was " + (E.hero[h.best]?.name ?? "") : ""}` })),
+        el("div", { className: "hist-pts", textContent: "+" + h.pts })));
+    let filled = false;
+    row.addEventListener("toggle", () => { if (row.open && !filled) { filled = true; row.append(historyDetail(h)); } if (row.open) sfx.click(); });
+    box.append(row);
   });
+}
+// End-of-run review: every round where you missed the top pick, and what the best pick had over yours.
+function runReview(log) {
+  const misses = log.filter((h) => h.pick !== h.best);
+  const good = log.length - misses.length;
+  const wrap = el("div", { className: "run-review" },
+    el("h2", { className: "rep-h" }, "Run ", el("span", { textContent: "review" })),
+    el("p", { className: "hint", textContent: !log.length ? "No rounds played in this run." : `${log.length} round${log.length === 1 ? "" : "s"} played. You found the top pick ${good} time${good === 1 ? "" : "s"}${misses.length ? `, and missed it ${misses.length} time${misses.length === 1 ? "" : "s"}:` : ". Flawless!"}` }));
+  misses.forEach((h, i) => wrap.append(el("div", { className: "panel review-row", style: `--i:${i}` },
+    el("div", { className: "rv-head" }, el("div", { className: "grade " + h.grade, textContent: h.grade }),
+      el("div", { className: "rv-main" },
+        el("b", { textContent: `${E.map[h.map]?.name ?? h.map}${h.side ? " · " + (h.side === "attack" ? "Attacking" : "Defending") : ""}` }),
+        el("span", {}, "You ", h.bans ? "banned " : "picked ", el("b", { textContent: h.pick ? E.hero[h.pick]?.name : "nothing (time ran out)" }), ", best was ", el("b", { textContent: E.hero[h.best]?.name ?? h.best }),
+          h.mine && h.top ? ` (${h.top[0].score > 0 ? "+" : ""}${h.top[0].score} vs ${h.mine.score > 0 ? "+" : ""}${h.mine.score})` : "")),
+      el("div", { className: "rv-portraits" }, h.pick ? portrait(h.pick) : null, el("span", { textContent: "→" }), portrait(h.best))),
+    h.diffs?.length ? el("div", { className: "diff-chips" }, h.diffs.map((d) => el("span", { className: "diff-chip " + (d.d > 0 ? "good" : "bad"), textContent: d.text })))
+      : el("p", { className: "hint", textContent: h.pick ? "Only small differences." : "No pick was made in time." }))));
+  return wrap;
 }
 
 let timer = null;
@@ -619,7 +701,8 @@ function renderRunOver() {
     el("p", { className: "run-best" + (better && survived ? " new" : "") }, !survived && !prev ? "Out on the first round. Shake it off and go again!" : better
       ? (prev ? `New best! Your old best was ${prev.rounds} rounds and ${prev.score} points.` : "New best! This is your first Infinite run here.")
       : `Your best on ${DNAME[diffKey]} ${ROLE_LABEL[role].toLowerCase()} is ${prev.rounds} rounds and ${prev.score} points.`),
-    el("div", { className: "next-wrap" }, again, el("div", { className: "kbd-hint", textContent: "or press Space" }))));
+    el("div", { className: "next-wrap" }, again, el("div", { className: "kbd-hint", textContent: "or press Space" }))),
+    runReview(game.log || []));
   paintPoolNote();
   if (better && survived >= 3) setTimeout(() => confetti(innerWidth / 2, innerHeight / 3, 180), 250);
 }
@@ -787,7 +870,9 @@ function reveal(id, round, grid) {
     game.runBest = Math.max(game.runBest || 0, game.streak);
     if (mode === "infinite" && !SURVIVES(grade)) { game.over = true; game.saved = null; }
   }
-  roundHistory.unshift({ t: Date.now(), map: ctx.mapId, side: ctx.side, mode, pick: id, best: best.heroId, grade, pts });
+  const entry = { t: Date.now(), map: ctx.mapId, side: ctx.side, mode, pick: id, best: best.heroId, grade, pts, ...roundDetail(round, ranked, id) };
+  roundHistory.unshift(entry);
+  if (!daily) { game.log = [...(game.log || []), entry].slice(-60); }
   roundHistory = roundHistory.slice(0, 25);
   store.set("history", roundHistory);
 
@@ -863,7 +948,12 @@ function goNext(kind) {
   scrollTo({ top: 0, behavior: "smooth" });
 }
 $("g-new").onclick = () => { sfx.click(); if (game.over && AREAS.challenge.state === "revealed") renderRunOver(); else newRound("challenge"); };
-$("g-restart").onclick = () => { sfx.click(); resetRun(); newRound("challenge"); };
+$("g-restart").onclick = () => {
+  sfx.click();
+  const log = AREAS.challenge.state === "over" ? [] : game.log || []; // a finished Infinite run already showed its review
+  resetRun(); newRound("challenge");
+  if (log.length) openModal(runReview(log), "review-sheet");
+};
 for (const id of ["g-mode", "g-role", "g-diff"]) $(id).addEventListener("change", () => newRound("challenge"));
 for (const id of ["d-role", "d-diff"]) $(id).addEventListener("change", () => newRound("daily"));
 $("rank").addEventListener("change", () => { if (game.key !== runKey()) newRound("challenge", true); });
