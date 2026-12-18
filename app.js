@@ -2,6 +2,7 @@ import { createEngine } from "./engine.js?v=16";
 import { analyzePool } from "./analysis.js?v=16";
 import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=16";
 import { enhanceAll, enhanceSelect } from "./select.js?v=16";
+import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips } from "./kit.js?v=17";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -309,15 +310,35 @@ function tipBlock(text, more) {
   }
   return box;
 }
+const KIT_LABEL = { mobility: "Mobility", cc: "Crowd control", block: "Blocks projectiles", barrier: "Barrier", antiheal: "Anti-heal", heal: "Healing", flight: "Flight", stealth: "Stealth" };
+const kitCache = new Map();
+async function kitOf(id) { if (!kitCache.has(id)) kitCache.set(id, readKit(await loadGuide(id))); return kitCache.get(id); }
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
 async function fillHowToPlay(box, id) {
   const h = E.hero[id];
   const g = await loadGuide(id);
-  const lean = h.style ? Object.entries(h.style).sort((a, b) => b[1] - a[1])[0][0] : null;
+  const kit = readKit(g);
+  const prof = styleProfile(h);
   box.innerHTML = "";
+  const job = SUBROLE_JOB[h.subrole] || ROLE_JOB_FALLBACK[h.role];
+  const weaponKind = kit.weapon.beam ? "beam" : kit.weapon.melee ? "melee" : kit.weapon.projectile ? "projectile" : kit.weapon.hitscan ? "hitscan" : null;
+  const tools = Object.entries(KIT_LABEL).filter(([k]) => kit.tags[k]?.length).map(([k, label]) => el("span", { className: "kit-chip " + k }, el("small", { textContent: label }), kit.tags[k].map((t) => t.name).join(", ")));
   box.append(el("h3", { textContent: `How to play ${h.name}` }),
-    el("ul", { className: "htp" },
-      el("li", {}, el("b", { textContent: "Your job: " }), ROLE_JOB[h.role]),
-      lean ? el("li", {}, el("b", { textContent: `Play style (${lean}): ` }), STYLE_TIP[lean]) : null));
+    el("div", { className: "htp-cards" },
+      el("div", { className: "htp-card job" },
+        el("div", { className: "htp-title" }, el("span", { className: "htp-icon", textContent: { tank: "🛡", damage: "⚔", support: "✚" }[h.role] }),
+          el("div", {}, el("b", { textContent: "Your job" }), el("small", { textContent: `${ROLE_LABEL[h.role]} · ${cap(h.subrole)}` }))),
+        el("ul", { className: "htp" }, [ROLE_JOB[h.role], ...job].map((t) => el("li", { textContent: t })))),
+      prof ? el("div", { className: "htp-card style" },
+        el("div", { className: "htp-title" }, el("span", { className: "htp-icon", textContent: { poke: "◎", rush: "➜", dive: "⤵" }[prof.main] }),
+          el("div", {}, el("b", { textContent: "Play style" }), el("small", { textContent: STYLE_DETAIL[prof.main].label + (prof.second ? ` with some ${STYLE_DETAIL[prof.second].label.toLowerCase()}` : "") }))),
+        el("div", { className: "style-dots" }, Object.entries(prof.values).map(([k, v]) => el("div", { className: "sdot" + (k === prof.main ? " main" : "") },
+          el("span", { textContent: STYLE_DETAIL[k].label.replace(" (brawl)", "") }), el("div", { className: "meter" }, el("i", { style: `width:${v}%` }))))),
+        el("p", { className: "htp-line", textContent: `${h.name} ${STYLE_DETAIL[prof.main].line}${prof.second ? `, and can also play ${prof.second === "rush" ? "a brawl" : prof.second} when the team needs it` : ""}.` }),
+        el("ul", { className: "htp" }, STYLE_DETAIL[prof.main].tips.map((t) => el("li", { textContent: t })),
+          prof.second ? el("li", { textContent: `When you switch to ${STYLE_DETAIL[prof.second].label.toLowerCase()}: ${STYLE_DETAIL[prof.second].tips[0].toLowerCase()}` }) : null)) : null),
+    tools.length || kit.weaponName ? el("div", { className: "kit-row" }, el("small", { className: "kit-label", textContent: "Key tools" }),
+      el("span", { className: "kit-chip weapon" }, el("small", { textContent: weaponKind ? `Weapon · ${weaponKind}` : "Weapon" }), kit.weaponName), ...tools) : null);
   if (g?.abilities?.length) {
     box.append(el("h3", { textContent: "Abilities" }),
       el("div", { className: "abil" }, g.abilities.map((ab) => el("div", { className: "ab" },
@@ -1336,6 +1357,8 @@ function openHeroSheet(id) {
   compareBtn.onclick = () => { close(); compareState.a = id; store.set("compare", compareState); document.querySelector('[data-tab="heroes"]').click(); renderCompare(); };
   const htp = el("div", { className: "hs-box hs-wide" }, el("p", { className: "hint", textContent: "Loading how to play..." }));
   fillHowToPlay(htp, id);
+  const h2h = el("div", { className: "hs-box hs-wide h2h" });
+  fillHeadToHead(h2h, id, f.loses[0]?.id || f.beats[0]?.id);
   const content = el("div", { className: "hero-sheet" },
     el("div", { className: "hs-head", style: `--hc:${h.color}` }, portrait(id),
       el("div", {}, el("h2", { textContent: h.name }), el("div", { className: "tags" }, el("span", { className: "tag", textContent: ROLE_LABEL[h.role] }), el("span", { className: "tag", textContent: h.subrole[0].toUpperCase() + h.subrole.slice(1) }))),
@@ -1357,9 +1380,64 @@ function openHeroSheet(id) {
       el("div", { className: "hs-box" }, el("h3", { textContent: "Strong into" }), f.beats.map((u) => heroLine(u.id, signed(u.rating), u.label ? LABEL_SHORT[u.label] : null))),
       el("div", { className: "hs-box" }, el("h3", { textContent: "Struggles into" }), f.loses.map((u) => heroLine(u.id, signed(u.rating), u.label ? LABEL_SHORT[u.label] : null))),
       el("div", { className: "hs-box" }, el("h3", { textContent: "Best duo partners" }), f.duos.length ? f.duos.map(([d, w]) => heroLine(d, w + "%", "win rate together")) : el("p", { className: "hint", textContent: "No standout duo partners." })),
-      htp),
+      htp, h2h),
     el("div", { className: "row hs-actions" }, compareBtn));
   const close = openModal(content, "wide");
+}
+// Head-to-head: who wins between this hero and one opponent, and why, from both kits.
+async function fillHeadToHead(box, id, vsId) {
+  const h = E.hero[id];
+  const f = heroFacts(id);
+  const sel = el("select", { ariaLabel: "Opponent" });
+  for (const role of ["tank", "damage", "support"]) {
+    const grp = el("optgroup", { label: ROLE_LABEL[role] });
+    for (const o of byRole(role)) if (o.id !== id) grp.append(el("option", { value: o.id, textContent: o.name }));
+    sel.append(grp);
+  }
+  sel.value = vsId || heroes.find((x) => x.id !== id).id;
+  const quick = el("div", { className: "h2h-quick" });
+  const detail = el("div", { className: "h2h-detail" });
+  const chip = (u, cls) => {
+    const b = el("button", { className: "h2h-chip " + cls, title: `${h.name} vs ${E.hero[u.id].name}` }, portrait(u.id), el("span", { textContent: E.hero[u.id].name }));
+    b.dataset.id = u.id;
+    b.onclick = () => { sel.value = u.id; sfx.click(); show(); };
+    return b;
+  };
+  if (f.loses.length) quick.append(el("div", { className: "h2h-group" }, el("small", { className: "kit-label", textContent: "Loses to" }), ...f.loses.slice(0, 4).map((u) => chip(u, "bad"))));
+  if (f.beats.length) quick.append(el("div", { className: "h2h-group" }, el("small", { className: "kit-label", textContent: "Beats" }), ...f.beats.slice(0, 4).map((u) => chip(u, "good"))));
+  box.append(el("h3", { textContent: "Head-to-head" }),
+    el("p", { className: "hint", textContent: `Pick an opponent to see who wins and why, based on both heroes' abilities and play styles.` }),
+    el("div", { className: "h2h-pick" }, el("label", {}, `${h.name} vs`, sel)), quick, detail);
+  enhanceSelect(sel, { onOpen: () => sfx.click() });
+  sel.addEventListener("change", () => show());
+  async function show() {
+    const oid = sel.value, o = E.hero[oid];
+    quick.querySelectorAll(".h2h-chip").forEach((b) => b.classList.toggle("on", b.dataset.id === oid));
+    const token = (detail.dataset.token = oid);
+    const [ka, kb, tip] = await Promise.all([kitOf(id), kitOf(oid), wikiTip(id, oid, "vs")]);
+    if (detail.dataset.token !== token) return;
+    const m = E.matchup(id, oid);
+    const r = m.rating;
+    const res = headToHead(h, o, ka, kb, r, r >= 1 ? E.matchupWhy(h, o) : r <= -1 ? E.matchupWhy(o, h) : "");
+    const W = res.winner, L = res.loser;
+    const verdict = res.even ? "Even matchup" : `${W.name} wins`;
+    const why = [...res.why, ...(res.styleWhy ? [res.styleWhy.replace(/^Likely because /, "").replace(/^./, (c) => c.toUpperCase())] : [])];
+    detail.replaceChildren(el("div", { className: "panel h2h-card " + (res.even ? "even" : W.id === id ? "good" : "bad") },
+      el("div", { className: "h2h-head" },
+        el("div", { className: "h2h-side" + (W.id === id && !res.even ? " win" : "") }, portrait(id), el("b", { textContent: h.name })),
+        el("div", { className: "h2h-mid" }, el("b", { textContent: verdict }),
+          el("small", { textContent: `${r > 0 ? "+" : ""}${r} for ${h.name}${m.label ? " · " + (LABEL_SHORT[m.label] || m.label).toLowerCase() : ""}` })),
+        el("div", { className: "h2h-side" + (W.id === oid && !res.even ? " win" : "") }, portrait(oid), el("b", { textContent: o.name }))),
+      el("div", { className: "h2h-cols" },
+        el("div", {}, el("h4", { textContent: res.even ? "Why it's close" : `Why ${W.name} wins` }),
+          why.length ? el("ul", { className: "htp" }, why.map((t) => el("li", {}, ...rich(t))))
+            : el("p", { className: "hint", textContent: res.even ? "Neither kit has a clear answer to the other, so it comes down to aim, positioning and cooldowns." : `The stats favor ${W.name}, but neither kit has one clear trick. It's more about range, health and damage.` })),
+        el("div", {}, el("h4", { textContent: res.even ? "What decides it" : `How ${L.name} can fight back` }),
+          el("ul", { className: "htp" }, res.fightBack.map((t) => el("li", {}, ...rich(t))),
+            el("li", { textContent: res.even ? "Whoever uses their escape or defensive cooldown first usually loses the duel." : `Don't take this fight alone. Fight ${W.name} next to your team, or let a teammate who counters them take it.` })))),
+      tip ? el("div", { className: "h2h-wiki" }, tip.other ? el("p", { className: "tip-from", textContent: `From ${o.name}'s wiki page, so "you" means ${o.name}:` }) : el("p", { className: "tip-from", textContent: "From the Overwatch Wiki:" }), tipBlock(tip.text, "More from the wiki")) : null));
+  }
+  show();
 }
 const LABEL_SHORT = { "Wins the 1v1": "Wins the 1v1", "Team pressure": "Team pressure", "Mixed threat": "Duels and teamfights" };
 
