@@ -161,6 +161,11 @@
         <button data-role="all" class="on">All</button><button data-role="tank">Tank</button><button data-role="damage">Damage</button><button data-role="support">Support</button>
       </div>
       <input id="h-search" type="search" placeholder="Search heroes">
+      <label>Sort <select id="h-sort">
+        <option value="az">A to Z</option>
+        <option value="win-desc">Win rate, high to low</option>
+        <option value="win-asc">Win rate, low to high</option>
+      </select></label>
     </div>
     <p class="hint">Click a hero to see their best maps, counters, duos and how they do at each rank. Percent is win rate at your selected rank.</p>
     <div id="h-grid"></div>

@@ -1383,11 +1383,17 @@ function renderBrowser() {
   const grid = $("h-grid");
   const q = $("h-search").value.trim().toLowerCase();
   grid.innerHTML = "";
+  const tier = data.stats.byTier[$("rank").value] || data.stats.byTier.All;
+  const win = (h) => tier[h.id]?.win ?? -1;
+  const sort = $("h-sort").value;
+  const order = sort === "win-desc" ? (x, y) => win(y) - win(x) || x.name.localeCompare(y.name)
+    : sort === "win-asc" ? (x, y) => (win(x) < 0) - (win(y) < 0) || win(x) - win(y) || x.name.localeCompare(y.name)
+    : (x, y) => x.name.localeCompare(y.name);
   heroes.filter((h) => (browseRole === "all" || h.role === browseRole) && (!q || h.name.toLowerCase().includes(q)))
-    .sort((x, y) => x.name.localeCompare(y.name))
+    .sort(order)
     .forEach((h, i) => {
-      const w = (data.stats.byTier[$("rank").value] || data.stats.byTier.All)[h.id]?.win;
-      const b = el("button", { className: "browse-hero", style: `--i:${Math.min(i, 30)}` }, portrait(h.id), el("b", { textContent: h.name }), el("span", { className: w >= 50 ? "up" : "down", textContent: w + "%" }));
+      const w = tier[h.id]?.win;
+      const b = el("button", { className: "browse-hero", style: `--i:${Math.min(i, 30)}` }, portrait(h.id), el("b", { textContent: h.name }), el("span", { className: w >= 50 ? "up" : "down", textContent: w != null ? w + "%" : "no data" }));
       b.onclick = () => openHeroSheet(h.id);
       grid.append(b);
     });
@@ -1397,6 +1403,8 @@ document.querySelectorAll("#h-roles button").forEach((b) => (b.onclick = () => {
   browseRole = b.dataset.role; sfx.click(); renderBrowser();
 }));
 $("h-search").oninput = renderBrowser;
+$("h-sort").value = store.get("hSort", "az");
+$("h-sort").addEventListener("change", () => { store.set("hSort", $("h-sort").value); renderBrowser(); });
 document.querySelector('[data-tab="heroes"]').addEventListener("click", () => { renderCompare(); renderBrowser(); renderBestByMap(); });
 $("rank").addEventListener("change", () => { if ($("tab-heroes").classList.contains("active")) { renderCompare(); renderBrowser(); renderBestByMap(); } });
 
