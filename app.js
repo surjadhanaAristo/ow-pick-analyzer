@@ -495,15 +495,19 @@ const DAILY_ROUNDS = 5;
 const DAILY_RANK = "All"; // the daily is always All ranks + Normal so everyone plays the same puzzle
 // A "run" is the current Challenge session. Changing mode, role, pool or rank starts a new run.
 // Endless, Timed and Ban phase have no difficulty: you choose from every hero in your active pool.
+// Infinite draws from every hero with a difficulty, and the run ends at the first pick graded below B.
 const POOL_DIFF = { choices: 99, mult: 1 };
+const DNAME = { easy: "Easy", normal: "Normal", hard: "Hard" };
+const SURVIVES = (g) => "SAB".includes(g);
 const game = Object.assign({ score: 0, streak: 0, best: 0, rounds: 0, key: "" }, store.get("game", {}));
 let roundHistory = store.get("history", []);
 $("g-role").value = store.get("gRole", "damage");
-$("g-mode").value = ["endless", "timed", "bans"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
+$("g-mode").value = ["endless", "timed", "bans", "infinite"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
+$("g-diff").value = store.get("gDiff", "normal");
 $("d-role").value = store.get("dRole", "damage"); $("d-diff").value = store.get("dDiff", "hard");
-const runKey = () => [$("g-mode").value, $("g-role").value, activePool, $("rank").value].join("|");
+const runKey = () => { const m = $("g-mode").value; return [m, $("g-role").value, m === "infinite" ? $("g-diff").value : activePool, $("rank").value].join("|"); };
 function resetRun() {
-  Object.assign(game, { score: 0, streak: 0, rounds: 0, key: runKey() });
+  Object.assign(game, { score: 0, streak: 0, rounds: 0, key: runKey(), over: false, runBest: 0, saved: null });
   renderBoard();
 }
 
@@ -578,9 +582,46 @@ function paintPoolNote(mode = $("g-mode").value) {
   const note = $("g-poolnote");
   note.innerHTML = "";
   if (mode === "bans") { note.append("Bans can be any hero not on your team."); return; }
+  if (mode === "infinite") {
+    const b = infiniteBest()[`${$("g-diff").value}|${$("g-role").value}`];
+    note.append("Every hero. The run ends at your first pick below ", el("b", { textContent: "B" }), ".",
+      b ? el("span", { className: "best-note", textContent: ` Your best here: ${b.rounds} rounds, ${b.score} pts.` }) : "");
+    return;
+  }
   const link = el("button", { className: "linkish", textContent: "edit" });
   link.onclick = () => document.querySelector('nav [data-tab="pools"]').click();
   note.append("Choices come from your pool ", el("b", { textContent: activePool }), " (", link, ")");
+}
+const usePoolFor = (mode, daily) => !daily && mode !== "infinite";
+const infiniteBest = () => store.get("infiniteBest", {});
+// Saves the run if it beats the best for this difficulty + role (more rounds wins, then more points).
+function saveInfiniteBest(diffKey, role, run) {
+  const all = infiniteBest(), k = `${diffKey}|${role}`, prev = all[k] || null;
+  const better = !prev || run.rounds > prev.rounds || (run.rounds === prev.rounds && run.score > prev.score);
+  if (better) { all[k] = { ...run, t: Date.now() }; store.set("infiniteBest", all); }
+  return { prev, better };
+}
+function renderRunOver() {
+  const root = $("g-round");
+  AREAS.challenge.state = "over";
+  const diffKey = $("g-diff").value, role = $("g-role").value;
+  const survived = Math.max(0, game.rounds - 1);
+  const run = { rounds: survived, score: game.score, streak: game.runBest || 0 };
+  const { prev, better } = game.saved || (game.saved = saveInfiniteBest(diffKey, role, run));
+  store.set("game", game);
+  root.innerHTML = "";
+  const again = el("button", { className: "primary", textContent: "Play again" });
+  again.onclick = () => { sfx.click(); resetRun(); newRound("challenge"); };
+  root.append(el("div", { className: "panel run-over" },
+    el("h2", {}, "Run ", el("span", { textContent: "over" })),
+    el("p", { className: "hint", textContent: `Infinite · ${DNAME[diffKey]} · ${ROLE_LABEL[role]}` }),
+    el("div", { className: "run-stats" }, stat(String(survived), survived === 1 ? "round survived" : "rounds survived"), stat(String(game.score), "points"), stat(String(run.streak), "best streak")),
+    el("p", { className: "run-best" + (better && survived ? " new" : "") }, !survived && !prev ? "Out on the first round. Shake it off and go again!" : better
+      ? (prev ? `New best! Your old best was ${prev.rounds} rounds and ${prev.score} points.` : "New best! This is your first Infinite run here.")
+      : `Your best on ${DNAME[diffKey]} ${ROLE_LABEL[role].toLowerCase()} is ${prev.rounds} rounds and ${prev.score} points.`),
+    el("div", { className: "next-wrap" }, again, el("div", { className: "kbd-hint", textContent: "or press Space" }))));
+  paintPoolNote();
+  if (better && survived >= 3) setTimeout(() => confetti(innerWidth / 2, innerHeight / 3, 180), 250);
 }
 function emptyPoolMessage(root, role, n) {
   AREAS.challenge.state = "idle";
@@ -597,20 +638,22 @@ function newRound(kind = "challenge", quiet = false) {
   const area = AREAS[kind];
   if (!isDaily) stopTimer();
   const role = isDaily ? $("d-role").value : $("g-role").value;
-  const diffKey = isDaily ? $("d-diff").value : null;
+  const diffKey = isDaily ? $("d-diff").value : $("g-diff").value;
   const mode = isDaily ? "daily" : $("g-mode").value;
   if (isDaily) { store.set("dRole", role); store.set("dDiff", diffKey); }
   else {
-    store.set("gRole", role); store.set("gMode", mode);
-    if (game.key !== runKey()) resetRun();
-    // Bans don't depend on your role or pool, so hide those controls.
+    store.set("gRole", role); store.set("gMode", mode); store.set("gDiff", diffKey);
+    if (game.key !== runKey() || game.over) resetRun();
+    // Bans don't depend on your role or pool, so hide those controls. Only Infinite has a difficulty.
     $("g-role").closest("label").hidden = mode === "bans";
+    $("g-diff").closest("label").hidden = mode !== "infinite";
     paintPoolNote(mode);
   }
-  const diff = isDaily ? DIFF[diffKey] : POOL_DIFF;
+  const infinite = mode === "infinite";
+  const diff = isDaily || infinite ? DIFF[diffKey] : POOL_DIFF;
   const root = $(area.root);
   root.innerHTML = "";
-  if (!isDaily && mode !== "bans") {
+  if (!isDaily && mode !== "bans" && !infinite) {
     const inPool = byRole(role).filter((h) => (pools[activePool] || []).includes(h.id));
     if (inPool.length < 2) return emptyPoolMessage(root, role, inPool.length);
   }
@@ -644,13 +687,13 @@ function newRound(kind = "challenge", quiet = false) {
   };
   const bans = mode === "bans";
   const youIndex = bans ? -1 : ROLE_SLOTS.indexOf(role);
-  const drawAlly = drawTeam(daily ? new Set() : new Set(poolIds));
+  const drawAlly = drawTeam(usePoolFor(mode, daily) ? new Set(poolIds) : new Set());
   const allies = ROLE_SLOTS.map((r, i) => (i === youIndex ? null : drawAlly(r)));
   const drawEnemy = drawTeam();
   const enemies = ROLE_SLOTS.map((r) => drawEnemy(r));
   const ctx = { rank: isDaily ? DAILY_RANK : $("rank").value, mapId: m.id, side, allies: allies.filter(Boolean), enemies };
   const teammates = new Set(ctx.allies);
-  const usePool = !daily;
+  const usePool = !daily && !infinite;
   let options = byRole(role).filter((h) => !teammates.has(h.id) && (!usePool || poolIds.includes(h.id))).map((h) => h.id);
   if (options.length < 2) options = byRole(role).filter((h) => !teammates.has(h.id)).map((h) => h.id); // safety net, teammates avoid your pool
   // Ban phase: candidates are every hero not on your team, scored by how strong they'd be against your team.
@@ -670,7 +713,7 @@ function newRound(kind = "challenge", quiet = false) {
     : el("div", { className: "mini you", style: `--i:${i}` }, el("div", { className: "portrait", textContent: "?" }), "You")));
   const tags = el("div", { className: "tags" },
     daily ? el("span", { className: "tag daily", textContent: `Daily · round ${daily.grades.length + 1} of ${DAILY_ROUNDS}` }) : null,
-    daily ? el("span", { className: "tag", textContent: { easy: "Easy", normal: "Normal", hard: "Hard" }[diffKey] }) : null,
+    daily || infinite ? el("span", { className: "tag", textContent: (infinite ? "Infinite · " : "") + DNAME[diffKey] }) : null,
     el("span", { className: "tag", textContent: m.mode }),
     side ? el("span", { className: "tag " + side, textContent: side === "attack" ? "Attacking" : "Defending" }) : null,
     el("span", { className: "tag", textContent: ctx.rank === "All" ? "All ranks" : ctx.rank }));
@@ -739,8 +782,10 @@ function reveal(id, round, grid) {
   if (daily) { daily.grades.push(grade); daily.points += pts; saveDaily(daily); renderDailyBoard(daily); }
   else {
     game.rounds++; game.score += pts;
-    game.streak = "SAB".includes(grade) ? game.streak + 1 : 0;
+    game.streak = SURVIVES(grade) ? game.streak + 1 : 0;
     game.best = Math.max(game.best, game.streak);
+    game.runBest = Math.max(game.runBest || 0, game.streak);
+    if (mode === "infinite" && !SURVIVES(grade)) { game.over = true; game.saved = null; }
   }
   roundHistory.unshift({ t: Date.now(), map: ctx.mapId, side: ctx.side, mode, pick: id, best: best.heroId, grade, pts });
   roundHistory = roundHistory.slice(0, 25);
@@ -762,7 +807,8 @@ function reveal(id, round, grid) {
   const verdict = el("div", { className: "panel verdict shake" }, el("div", { className: "grade " + grade, textContent: grade }),
     el("div", {}, el("div", { className: "title", textContent: head }), el("div", { className: "hint", textContent: sub })));
   const dailyDone = daily && daily.grades.length >= DAILY_ROUNDS;
-  const next = el("button", { className: "primary next-btn", textContent: dailyDone ? "See daily results" : "Next round" });
+  const runOver = !daily && game.over;
+  const next = el("button", { className: "primary next-btn", textContent: dailyDone ? "See daily results" : runOver ? "See run summary" : "Next round" });
   next.onclick = () => goNext(round.kind);
   verdict.append(el("div", { className: "next-wrap" }, next, el("div", { className: "kbd-hint", textContent: "or press Space" })));
   const rest = [
@@ -792,7 +838,6 @@ function renderDailyDone(daily) {
   const root = $("d-round");
   root.innerHTML = "";
   const [date, role, dk = "normal"] = daily.key.split("|");
-  const DNAME = { easy: "Easy", normal: "Normal", hard: "Hard" };
   const share = `OW Pick Analyzer daily ${date} (${ROLE_LABEL[role]}, ${DNAME[dk]}): ${daily.grades.join(" ")} · ${daily.points} pts`;
   const copy = el("button", { className: "primary", textContent: "Copy my result" });
   const msg = el("span", { className: "hint" });
@@ -810,10 +855,16 @@ function renderDailyDone(daily) {
   if (daily.grades.filter((g) => g === "S" || g === "A").length >= 3) setTimeout(() => confetti(innerWidth / 2, innerHeight / 3, 200), 300);
 }
 
-function goNext(kind) { sfx.click(); newRound(kind); scrollTo({ top: 0, behavior: "smooth" }); }
-$("g-new").onclick = () => { sfx.click(); newRound("challenge"); };
+function goNext(kind) {
+  sfx.click();
+  if (kind === "challenge" && game.over && AREAS.challenge.state === "revealed") renderRunOver();
+  else if (kind === "challenge" && AREAS.challenge.state === "over") { resetRun(); newRound(kind); }
+  else newRound(kind);
+  scrollTo({ top: 0, behavior: "smooth" });
+}
+$("g-new").onclick = () => { sfx.click(); if (game.over && AREAS.challenge.state === "revealed") renderRunOver(); else newRound("challenge"); };
 $("g-restart").onclick = () => { sfx.click(); resetRun(); newRound("challenge"); };
-for (const id of ["g-mode", "g-role"]) $(id).addEventListener("change", () => newRound("challenge"));
+for (const id of ["g-mode", "g-role", "g-diff"]) $(id).addEventListener("change", () => newRound("challenge"));
 for (const id of ["d-role", "d-diff"]) $(id).addEventListener("change", () => newRound("daily"));
 $("rank").addEventListener("change", () => { if (game.key !== runKey()) newRound("challenge", true); });
 // Space (or Enter) starts the next round once a pick is revealed.
@@ -822,7 +873,7 @@ addEventListener("keydown", (e) => {
   if (!kind || document.querySelector(".modal")) return;
   if (e.target.matches?.("input, select, textarea")) return;
   const st = AREAS[kind].state;
-  if ((e.code === "Space" || e.key === "Enter") && st === "revealed") { e.preventDefault(); goNext(kind); }
+  if ((e.code === "Space" || e.key === "Enter") && (st === "revealed" || st === "over")) { e.preventDefault(); goNext(kind); }
   else if (e.code === "Space" && st === "picking") e.preventDefault(); // never re-trigger a focused hero
 });
 document.querySelector('[data-tab="challenge"]').addEventListener("click", () => {
