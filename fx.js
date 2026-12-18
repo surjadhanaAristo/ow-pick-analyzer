@@ -94,6 +94,15 @@ let muted = false;
 try { muted = localStorage.getItem("owpa.muted") === "true"; } catch {}
 export const isMuted = () => muted;
 export function setMuted(m) { muted = m; try { localStorage.setItem("owpa.muted", m); } catch {} }
+// Master volume, 0 to 1, saved in localStorage. 0.8 matches the old fixed level.
+let volume = 0.8, masterGain = null;
+try { const v = parseFloat(localStorage.getItem("owpa.volume")); if (v >= 0 && v <= 1) volume = v; } catch {}
+export const getVolume = () => volume;
+export function setVolume(v) {
+  volume = Math.max(0, Math.min(1, v));
+  try { localStorage.setItem("owpa.volume", volume); } catch {}
+  if (masterGain) masterGain.gain.setTargetAtTime(volume * 1.125, masterGain.context.currentTime, 0.02);
+}
 
 function audio() {
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -106,7 +115,7 @@ function out() {
   const a = audio();
   if (bus) return bus;
   const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200; lp.Q.value = 0.3;
-  const master = a.createGain(); master.gain.value = 0.9;
+  const master = a.createGain(); master.gain.value = volume * 1.125; masterGain = master;
   const verb = a.createConvolver();
   const len = Math.floor(a.sampleRate * 0.9), ir = a.createBuffer(2, len, a.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }

@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Pick Analyzer">
 <title>Overwatch Pick Analyzer</title>
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
@@ -25,7 +25,7 @@
     <button data-tab="custom" class="active">Custom</button>
     <button data-tab="challenge">Challenge</button>
     <button data-tab="daily">Daily</button>
-    <button data-tab="skins">Skins</button>
+    <button data-tab="maps">Maps</button>
     <button data-tab="report">Pool report</button>
     <button data-tab="heroes">Heroes</button>
     <button data-tab="pools">My pools</button>
@@ -81,6 +81,7 @@
         <option value="timed">Timed (15s per pick)</option>
         <option value="bans">Ban phase</option>
         <option value="infinite">Infinite</option>
+        <option value="skins">Skins</option>
       </select></label>
       <label hidden>Difficulty <select id="g-diff">
         <option value="easy">Easy (4)</option>
@@ -108,13 +109,19 @@
   <!-- DAILY CHALLENGE -->
   <section id="tab-daily" class="tab">
     <div class="row">
+      <label>Mode <select id="d-mode">
+        <option value="picks">Picks (5 rounds)</option>
+        <option value="bans">Ban phase</option>
+        <option value="timed">Timed (15s)</option>
+        <option value="skins">Skins</option>
+      </select></label>
       <label>Role <select id="d-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
       <label>Difficulty <select id="d-diff">
         <option value="easy">Easy (4 choices)</option>
         <option value="normal">Normal (8 choices)</option>
         <option value="hard" selected>Hard (every hero)</option>
       </select></label>
-      <p class="hint daily-rules">5 rounds, the same for everyone today. Always <b>All ranks</b>, so your rank setting doesn't change it. Each role and difficulty has its own daily. Hard shows every hero; Easy and Normal show a random few, and the best answer is always one of them. Resets at midnight.</p>
+      <p class="hint daily-rules">5 rounds, the same for everyone today, always at <b>All ranks</b>. Every mode, role and difficulty has its own daily (Ban phase and Skins skip the role). Resets at midnight.</p>
     </div>
     <div class="scoreboard daily-board">
       <div class="panel"><b id="d-round-no">1 / 5</b><span>Round</span></div>
@@ -124,20 +131,19 @@
     <div id="d-round"></div>
   </section>
 
-  <!-- SKIN GUESSING GAME -->
-  <section id="tab-skins" class="tab">
+  <!-- MAPS -->
+  <section id="tab-maps" class="tab">
+    <h2 class="rep-h">Best heroes <span>by map</span></h2>
     <div class="row">
-      <label>Heroes <select id="s-role"><option value="all">All roles</option><option value="tank">Tank</option><option value="damage">Damage</option><option value="support">Support</option></select></label>
-      <p class="hint daily-rules">Guess which hero is wearing the skin. The other three choices share the same role, so it isn't too easy. Press 1 to 4 to answer and Space for the next skin.</p>
+      <div class="role-tabs" id="h-maproles">
+        <button data-role="tank">Tank</button><button data-role="damage" class="on">Damage</button><button data-role="support">Support</button>
+      </div>
+      <div class="role-tabs" id="h-mapmodes">
+        <button data-mode="all" class="on">All maps</button><button data-mode="Control">Control</button><button data-mode="Escort">Escort</button><button data-mode="Hybrid">Hybrid</button><button data-mode="Push">Push</button><button data-mode="Flashpoint">Flashpoint</button>
+      </div>
     </div>
-    <div class="scoreboard">
-      <div class="panel"><b id="s-score">0</b><span>Score</span></div>
-      <div class="panel" id="s-streak-box"><b id="s-streak">0</b><span>Streak</span></div>
-      <div class="panel"><b id="s-best">0</b><span>Best streak</span></div>
-      <div class="panel"><b id="s-played">0</b><span>Correct</span></div>
-    </div>
-    <div id="s-round"></div>
-    <p class="credit" id="s-credit"></p>
+    <p class="hint" id="h-maphint"></p>
+    <div id="h-maps"></div>
   </section>
 
   <!-- POOL REPORT -->
@@ -169,14 +175,6 @@
     </div>
     <p class="hint">Click a hero to see their best maps, counters, duos and how they do at each rank. Percent is win rate at your selected rank.</p>
     <div id="h-grid"></div>
-    <h2 class="rep-h">Best <span>by map</span></h2>
-    <div class="row">
-      <div class="role-tabs" id="h-maproles">
-        <button data-role="tank">Tank</button><button data-role="damage" class="on">Damage</button><button data-role="support">Support</button>
-      </div>
-      <p class="hint" id="h-maphint"></p>
-    </div>
-    <div id="h-maps"></div>
   </section>
 
   <!-- POOLS -->
@@ -197,6 +195,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>
