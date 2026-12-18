@@ -61,10 +61,12 @@ function edges(W, L, kW, kL) {
     add(`${W.name}'s **${tool(kW, "cc")}** can catch ${L.name} mid-fight, and ${L.name} relies on **${tool(kL, "mobility")}** to get in and out.`);
   if (has(kW, "antiheal") && (L.role === "support" || has(kL, "heal")))
     add(`**${tool(kW, "antiheal")}** stops ${L.name} from being healed${L.role === "support" ? " and shuts off their own healing for a moment" : ""}.`);
-  if (has(kW, "block") && kL.weapon.projectile && !kL.weapon.beam)
-    add(`**${tool(kW, "block")}** can stop ${L.name}'s **${kL.weaponName}**, which fires projectiles.`);
-  if (has(kL, "block") && !kW.weapon.projectile && (kW.weapon.beam || kW.weapon.hitscan || kW.weapon.melee))
-    add(`${W.name}'s **${kW.weaponName}** doesn't fire projectiles, so ${L.name}'s **${tool(kL, "block")}** doesn't stop it.`);
+  // Deflect sends back bullets too; other blocks (Defense Matrix, Kinetic Grasp...) only stop projectiles.
+  const deflects = (k) => /deflect/i.test(tool(k, "block") || "");
+  if (has(kW, "block") && !kL.weapon.beam && !kL.weapon.melee && (kL.weapon.projectile || (deflects(kW) && kL.weapon.hitscan)))
+    add(`**${tool(kW, "block")}** can stop ${L.name}'s **${kL.weaponName}**${deflects(kW) ? " and send it back" : ", which fires projectiles"}.`);
+  if (has(kL, "block") && (deflects(kL) ? (kW.weapon.beam || kW.weapon.melee) : (!kW.weapon.projectile && (kW.weapon.beam || kW.weapon.hitscan || kW.weapon.melee))))
+    add(`${W.name}'s **${kW.weaponName}** ${deflects(kL) ? "can't be deflected" : "doesn't fire projectiles"}, so ${L.name}'s **${tool(kL, "block")}** doesn't stop it.`);
   if ((kW.weapon.hitscan || kW.weapon.long || kW.weapon.beam) && has(kL, "flight") && !has(kW, "flight"))
     add(`${W.name} can hit ${L.name} in the air with **${kW.weaponName}**, where ${L.name} has no cover.`);
   if (kW.weapon.beam && has(kL, "mobility") && !kL.weapon.long)
