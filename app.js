@@ -1456,7 +1456,7 @@ async function fillHeadToHead(box, id, vsId) {
     const res = headToHead(h, o, ka, kb, r, r >= 1 ? E.matchupWhy(h, o) : r <= -1 ? E.matchupWhy(o, h) : "");
     const W = res.winner, L = res.loser;
     const verdict = res.even ? "Even matchup" : `${W.name} wins`;
-    const why = [...res.why, ...(res.styleWhy ? [res.styleWhy.replace(/^Likely because /, "").replace(/^./, (c) => c.toUpperCase())] : [])];
+    const why = [...res.why, ...(res.styleWhy && !(res.why.some((t) => /big target/.test(t)) && /big targets/.test(res.styleWhy)) ? [res.styleWhy.replace(/^Likely because /, "").replace(/^./, (c) => c.toUpperCase())] : [])];
     detail.replaceChildren(el("div", { className: "panel h2h-card " + (res.even ? "even" : W.id === id ? "good" : "bad") },
       el("div", { className: "h2h-head" },
         el("div", { className: "h2h-side" + (W.id === id && !res.even ? " win" : "") }, portrait(id), el("b", { textContent: h.name })),
