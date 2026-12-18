@@ -1,10 +1,12 @@
 @import url("https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap");
 
 :root {
-  --bg: #1a1316;
-  --glass: rgba(43, 30, 34, 0.62);
-  --glass2: rgba(62, 44, 48, 0.7);
-  --line: rgba(255, 220, 200, 0.12);
+  --bg: #140f1d;
+  --glass: rgba(36, 26, 44, 0.62);
+  --glass2: rgba(54, 40, 64, 0.72);
+  --line: rgba(236, 214, 255, 0.12);
+  --brand: linear-gradient(120deg, #ffc178 0%, #ff7f96 50%, #9b7bff 100%);
+  --violet: #9b7bff;
   --text: #fbefe6;
   --muted: #c9b2a6;
   --accent: #ffb26b;
@@ -38,8 +40,10 @@ header { position: sticky; top: 0; z-index: 10; display: flex; align-items: cent
 h1, h2, h3 { font-family: "Fredoka", "Nunito", sans-serif; }
 h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: 0.3px; }
 h1 span { color: var(--accent); }
-h1::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 10px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #ffe0b8, var(--accent)); box-shadow: 0 0 14px var(--accent); vertical-align: 1px; animation: glow 3s ease-in-out infinite; }
+h1 { display: inline-flex; align-items: center; gap: 10px; }
+h1 .logo { width: 36px; height: 36px; border-radius: 10px; flex: none; box-shadow: 0 4px 16px rgba(255, 127, 150, 0.45); animation: logoIn 0.8s cubic-bezier(.2, .9, .3, 1.4) both; }
+h1 .wordmark span { background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@keyframes logoIn { from { transform: rotate(-20deg) scale(0.6); opacity: 0; } }
 @keyframes glow { 50% { box-shadow: 0 0 26px var(--accent), 0 0 4px #fff; } }
 nav { display: flex; gap: 4px; background: rgba(0, 0, 0, 0.2); padding: 4px; border-radius: 999px; position: relative; }
 nav button { position: relative; z-index: 1; background: none; border: none; color: var(--muted); font: 700 15px "Fredoka", sans-serif; padding: 8px 18px; border-radius: 999px; cursor: pointer; transition: color 0.25s; min-height: 0; }
@@ -883,3 +887,35 @@ label[hidden] { display: none !important; }
 .account-form input { flex: 1 1 220px; }
 .dev-panel { display: flex; gap: 10px; align-items: center; padding: 10px 14px; margin: 12px 0; }
 .dev-toggle { font-size: 14px; }
+
+/* ================= Pickwise theme: aurora, gradient edges, glow ================= */
+body { background: radial-gradient(1200px 700px at 10% -10%, rgba(155, 123, 255, 0.22), transparent 60%), radial-gradient(1000px 600px at 110% 10%, rgba(255, 127, 150, 0.16), transparent 60%), var(--bg); background-attachment: fixed; }
+.aurora { position: fixed; inset: -20vmax; z-index: -3; pointer-events: none; filter: blur(70px); opacity: 0.55;
+  background: conic-gradient(from 0deg at 50% 50%, rgba(255, 193, 120, 0.35), rgba(255, 127, 150, 0.3), rgba(155, 123, 255, 0.35), rgba(90, 200, 255, 0.18), rgba(255, 193, 120, 0.35));
+  mask-image: radial-gradient(closest-side, #000 30%, transparent 75%); -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent 75%);
+  animation: auroraSpin 60s linear infinite; }
+@keyframes auroraSpin { to { transform: rotate(1turn); } }
+.vignette { background: radial-gradient(ellipse at 50% 30%, transparent 0%, rgba(20, 15, 29, 0.55) 55%, rgba(14, 10, 22, 0.95) 100%); }
+header { background: rgba(20, 15, 29, 0.66); border-bottom: 1px solid transparent; border-image: linear-gradient(90deg, transparent, rgba(255, 127, 150, 0.45), rgba(155, 123, 255, 0.45), transparent) 1; }
+/* gradient hairline on panels */
+.panel { position: relative; }
+.panel::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(140deg, rgba(255, 193, 120, 0.35), rgba(255, 255, 255, 0.04) 35%, rgba(255, 255, 255, 0.02) 65%, rgba(155, 123, 255, 0.35));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+/* brand gradient on the main accents */
+nav .pill, .role-tabs button.on { background: var(--brand); box-shadow: 0 4px 18px rgba(255, 127, 150, 0.4); }
+nav button.active, .role-tabs button.on { color: #1d1024; }
+button.primary { position: relative; overflow: hidden; background: var(--brand); color: #1d1024; box-shadow: 0 6px 20px rgba(255, 127, 150, 0.35); }
+button.primary:hover { background: var(--brand); box-shadow: 0 10px 28px rgba(255, 127, 150, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.25) inset; }
+button.primary::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%); transform: translateX(-120%); transition: transform 0.6s; pointer-events: none; }
+button.primary:hover::after { transform: translateX(120%); }
+button:hover { background: rgba(72, 54, 86, 0.85); }
+.pick-title span, h2 span, .rep-h span, .cmp-h span { background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
+select:hover, input:hover { border-color: rgba(255, 127, 150, 0.45); }
+.choice:hover, .vote-card:hover:not(:disabled) { border-color: rgba(255, 127, 150, 0.6); box-shadow: 0 12px 30px rgba(155, 123, 255, 0.25), 0 0 0 1px rgba(255, 193, 120, 0.25); }
+/* hero strip under the header: name + tagline on the first tab */
+.hero-strip { display: flex; align-items: center; gap: 16px; margin: 0 0 18px; }
+.hero-strip .tagline { font: 600 15px "Nunito", sans-serif; color: var(--muted); }
+.hero-strip .tagline b { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .aurora { animation: none; } h1 .logo { animation: none; } button.primary::after { display: none; } }
+@media (max-width: 760px) { h1 .logo { width: 30px; height: 30px; border-radius: 8px; } .aurora { opacity: 0.4; } }

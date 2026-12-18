@@ -1,13 +1,13 @@
 {
-  "name": "Overwatch Pick Analyzer",
-  "short_name": "Pick Analyzer",
+  "name": "Pickwise: hero picks for Overwatch",
+  "short_name": "Pickwise",
   "description": "Pick the right Overwatch hero for the map and both team comps, with reasons.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#1a1316",
-  "theme_color": "#1a1316",
+  "background_color": "#140f1d",
+  "theme_color": "#140f1d",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

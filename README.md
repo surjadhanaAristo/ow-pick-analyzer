@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="icons/icon-192.png" width="96" alt="Pick Analyzer icon">
+<img src="icons/icon-192.png" width="96" alt="Pickwise icon">
 
-# Pick Analyzer
+# Pickwise
 
 **Pick the right Overwatch hero for the map and both team comps, and see exactly why.**
 
@@ -34,11 +34,12 @@ Set the map, side, rank and both teams. Your hero pool is ranked and graded from
 
 ### 🎲 Challenge
 You get a random map and teams, and you pick the best hero from your pool. Rounds give points and build streaks, and each finished run gets a review of the picks you missed. Modes:
-- **Endless** and **Timed** (15 seconds per pick)
+- **Endless**, **Timed pick** and **Timed ban** (15 seconds each), using the pool you choose right in the Challenge tab
 - **Ban phase**: ban the hero who would hurt your team most
+- **Map vote**: lock in a hero from your pool, then vote for the best of 3 maps + Random, as in the game. The vote is scored by that hero's win rate on each map, with tips for each map
 - **Infinite**: every hero, Easy/Normal/Hard, and the run ends at your first pick below B
-- **Skins**: guess the hero from a cropped skin (Easy/Medium/Hard = big/medium/tiny crop)
-- **Daily**: the same 5 rounds for everyone, in Picks, Ban phase, Timed or Skins, so you can compare scores with friends
+- **Skins**: guess the hero from a cropped skin (Easy/Medium/Hard = about 40%/22%/12% of the image). The crop is drawn on a canvas aimed at the hero, so there's no image to drag out or open
+- **Daily**: the same 5 rounds for everyone, in Picks, Ban phase, Timed pick, Timed ban or Skins, so you can compare scores with friends
 
 </td>
 </tr>
@@ -46,10 +47,10 @@ You get a random map and teams, and you pick the best hero from your pool. Round
 <td valign="top">
 
 ### 📊 Pool report
-Shows your pool's map coverage, the threats you have no answer for, who to ban, and the best hero to learn next. Click an icon to remove a hero from the pool or add a suggested one.
+Shows your pool's map coverage, the threats you have no answer for, who to ban, and the best hero to learn next. Click an icon to remove a hero from the pool or add a suggested one. Double-click (or double-tap) a hero to mark them as a priority ★: ban suggestions protect them first.
 
 ### 🗺️ Maps
-The top 3 heroes for each map and role, with tips for playing each of them on that map.
+The top 3 heroes for each map and role, with tips for playing each of them on that map. Switch to "Only my pool" to see who to play from your own pool.
 
 </td>
 <td valign="top">
@@ -113,6 +114,25 @@ python3 -m http.server 8000   # then open http://localhost:8000
 Opening `index.html` directly won't work, because the page loads JSON files from `data/`.
 
 **Dev mode:** sign in (top right) with an account that has the `dev` role to turn on engine details, like why each Daily pick ranks above the next. The role is `app_metadata.role = "dev"`, set in Supabase (see "Sign-in setup" below). Everyone else never sees the option.
+
+### Sign-in setup (Supabase)
+
+Sign-in is off until `config.js` has a Supabase project URL and anon key. To turn it on:
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. **Authentication > Sign In / Providers**: make sure **Email** is enabled (magic links are on by default).
+3. **Authentication > URL Configuration**: set **Site URL** to `https://surjadhanaaristo.github.io/ow-pick-analyzer/` and add it to **Redirect URLs**, plus `http://localhost:8000/` for local testing.
+4. **Project Settings > API**: copy the **Project URL** and the **anon public** key into `config.js`. Both are meant to be public.
+5. Sign in once on the site with the developer's email, so the user exists.
+6. In the **SQL Editor**, give that account the dev role, then sign out and back in:
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "dev"}'::jsonb
+where email = 'DEV_EMAIL_HERE';
+```
+
+`app_metadata` can only be changed with the service key or SQL, so users can't give themselves the role. Dev mode only reveals extra engine details in the browser; there's no server data behind it. The Supabase JS library (v2.120.1, MIT) is vendored in `vendor/` and only downloads once sign-in is configured.
 
 ## 🙏 Credits
 

@@ -3,23 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1a1316">
+<meta name="theme-color" content="#140f1d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Pick Analyzer">
-<title>Overwatch Pick Analyzer</title>
+<meta name="apple-mobile-web-app-title" content="Pickwise">
+<title>Pickwise: hero picks for Overwatch</title>
+<meta name="description" content="Pickwise ranks your hero pool for the map and both team comps, with reasons, and trains your picks with challenges and dailies.">
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
-<div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
+<div class="aurora"></div><div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
 
 <header>
-  <h1>Pick <span>Analyzer</span></h1>
+  <h1><img class="logo" src="brand/mark.svg" alt="" width="36" height="36"><span class="wordmark">Pick<span>wise</span></span></h1>
   <nav>
     <span class="pill"></span>
     <button data-tab="custom" class="active">Custom</button>
@@ -202,6 +203,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>
