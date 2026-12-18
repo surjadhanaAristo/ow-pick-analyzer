@@ -37,8 +37,8 @@ You get a random map and teams, and you pick the best hero from your pool. Round
 - **Endless** and **Timed** (15 seconds per pick)
 - **Ban phase**: ban the hero who would hurt your team most
 - **Infinite**: every hero, Easy/Normal/Hard, and the run ends at your first pick below B
-- **Daily**: the same 5 puzzles for everyone, so you can compare scores with friends
-- **Skins** tab: guess the hero from a skin
+- **Skins**: guess the hero from a cropped skin (Easy/Medium/Hard = big/medium/tiny crop)
+- **Daily**: the same 5 rounds for everyone, in Picks, Ban phase, Timed or Skins, so you can compare scores with friends
 
 </td>
 </tr>
@@ -46,7 +46,10 @@ You get a random map and teams, and you pick the best hero from your pool. Round
 <td valign="top">
 
 ### 📊 Pool report
-Shows your pool's map coverage, the threats you have no answer for, who to ban, and the best hero to learn next.
+Shows your pool's map coverage, the threats you have no answer for, who to ban, and the best hero to learn next. Click an icon to remove a hero from the pool or add a suggested one.
+
+### 🗺️ Maps
+The top 3 heroes for each map and role, with tips for playing each of them on that map.
 
 </td>
 <td valign="top">
@@ -54,7 +57,8 @@ Shows your pool's map coverage, the threats you have no answer for, who to ban, 
 ### 🦸 Heroes
 Each hero has a page with:
 - win rate by rank, best and worst maps, counters and duos
-- **how to play** them, with their abilities and matchup tips
+- **how to play** them: their job, play style, key tools and abilities
+- **head-to-head** against any hero: who wins, why (from both kits), and how to fight back
 
 There's also a side-by-side **compare** and a **patch changes** view that shows who's rising or falling each week.
 
@@ -107,6 +111,8 @@ python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
 Opening `index.html` directly won't work, because the page loads JSON files from `data/`.
+
+**Dev mode:** add `?dev=1` to the URL (or type `dev` anywhere on the page) to show engine details, like why each Daily pick ranks above the next. `?dev=0` turns it off. It's saved in your browser only.
 
 ## 🙏 Credits
 
