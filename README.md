@@ -1,25 +1,115 @@
-# Overwatch Pick Analyzer
+<div align="center">
 
-A small website that helps you pick the best hero for an Overwatch 5v5 match, and explains why.
+<img src="icons/icon-192.png" width="96" alt="Pick Analyzer icon">
 
-- **Custom mode:** set the map, side, rank and both teams. Your hero pool is ranked and graded, with the reasons behind each score.
-- **Challenge mode:** random map, side and teams. Pick the best hero for your role and get graded A to F, with points, streaks and difficulty levels.
-- **My pools:** save hero pools for you and your friends (stored in your browser).
+# Pick Analyzer
 
-## How picks are scored
-`engine.js` adds up six factors, and each one comes with a plain-language reason:
-1. Win rate at your rank (Blizzard official stats)
-2. How the hero does on this map compared with other maps
-3. Counter ratings against each enemy (Counterwatch)
-4. Duo synergy with your teammates (Counterwatch, capped)
-5. Fit with your team's play style: poke, rush or dive
-6. An attack/defense rule of thumb. This one isn't from stats.
+**Pick the right Overwatch hero for the map and both team comps, and see exactly why.**
 
-## Running it
-It's a static site with no build step. Serve the folder (`python3 -m http.server`) and open http://localhost:8000. Opening `index.html` directly won't work because the page loads `data/ow-data.json`.
+[![Open the site](https://img.shields.io/badge/▶_open_the_site-ffb26b?style=for-the-badge&labelColor=1a1316)](https://surjadhanaaristo.github.io/ow-pick-analyzer/)
+[![Weekly data refresh](https://img.shields.io/github/actions/workflow/status/surjadhanaAristo/ow-pick-analyzer/refresh-data.yml?label=weekly%20data&style=for-the-badge&labelColor=1a1316&color=9ee6a8)](../../actions/workflows/refresh-data.yml)
+![Overwatch 5v5](https://img.shields.io/badge/overwatch-5v5-ff8fa3?style=for-the-badge&labelColor=1a1316)
+![No build step](https://img.shields.io/badge/no_build_step-plain_JS-8ec5ff?style=for-the-badge&labelColor=1a1316)
 
-## Updating the data after a patch
-See [data/README.md](data/README.md).
+<img src="docs/custom.jpg" width="860" alt="Custom mode: map banner with the objective route, and both teams">
 
-## Data and credits
-Win, pick and ban rates come from [Blizzard's hero stats](https://overwatch.blizzard.com/en-us/rates/). Counters, synergies and play style come from [Counterwatch](https://www.counterwatch.gg/), whose terms allow personal, non-commercial use only. Hero portraits are © Blizzard Entertainment. To show letter badges instead, set `USE_PORTRAITS = false` in `app.js`. This is a fan project and isn't affiliated with Blizzard.
+</div>
+
+---
+
+## ✨ What it does
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 🎯 Custom
+Set the map, side, rank and both teams. Your hero pool is ranked and graded from **S** to **F**, and every score is broken into bullet-point reasons. You also get:
+- a **game plan** for your hero against each enemy and with each teammate
+- a **swap advisor** for mid-match decisions
+- a **"Why not X?"** button that shows what would make any hero the best pick
+
+</td>
+<td width="50%" valign="top">
+
+### 🎲 Challenge
+You get a random map and teams, and you pick the best hero. Rounds give points, and you can build streaks and choose a difficulty. Modes:
+- **Endless** and **Timed** (15 seconds per pick)
+- **Ban phase**: ban the hero who would hurt your team most
+- **Daily**: the same 5 puzzles for everyone, so you can compare scores with friends
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 📊 Pool report
+Shows your pool's map coverage, the threats you have no answer for, who to ban, and the best hero to learn next.
+
+</td>
+<td valign="top">
+
+### 🦸 Heroes
+Each hero has a page with:
+- win rate by rank, best and worst maps, counters and duos
+- **how to play** them, with their abilities and matchup tips
+
+There's also a side-by-side **compare** and a **patch changes** view that shows who's rising or falling each week.
+
+</td>
+</tr>
+</table>
+
+<div align="center">
+<img src="docs/challenge.jpg" width="49%" alt="Challenge mode with a prismatic S grade">
+<img src="docs/hero.jpg" width="49%" alt="Hero page">
+<br>
+<img src="docs/phone.jpg" width="260" alt="Game plan on a phone">
+</div>
+
+> 📱 **Install it like an app:** tap the ⤓ button in the header. On iPhone, use Safari's Share menu and then **Add to Home Screen**. Once installed, it opens full screen and works offline.
+
+---
+
+## 🧮 How picks are scored
+
+`engine.js` adds up six factors. Each one comes with a plain-language reason.
+
+| Factor | Source | What it means |
+|---|---|---|
+| **Rank** | Blizzard official stats | Win rate at your rank (50% is even) |
+| **Map** | Blizzard official stats | How the hero does on this map compared with all maps |
+| **Matchups** | Counterwatch | Counter ratings against each enemy |
+| **Duos** | Counterwatch | Win rate when paired with each teammate (capped) |
+| **Comp** | Counterwatch | Fit with your team's poke, rush or dive style |
+| **Side** | Rule of thumb | Attack or defense lean on Escort and Hybrid maps |
+
+Grades compare your pick with the best option: the top answer is an **S**, #2 is at least a **B**, and #3 is at least a **C**.
+
+## 🔄 Data refresh
+
+A [GitHub Action](.github/workflows/refresh-data.yml) runs **every Wednesday** and does three things:
+- pulls fresh rates and matchups
+- re-downloads hero guides from the wiki
+- keeps last week's numbers so the site can show what changed
+
+To refresh by hand, for example right after a patch, go to **Actions → Refresh hero data → Run workflow**. See [data/README.md](data/README.md) for details.
+
+## 🛠️ Run it locally
+
+It's a static site with no build step:
+
+```bash
+python3 -m http.server 8000   # then open http://localhost:8000
+```
+
+Opening `index.html` directly won't work, because the page loads JSON files from `data/`.
+
+## 🙏 Credits
+
+- **Win, pick and ban rates:** [Blizzard's hero stats](https://overwatch.blizzard.com/en-us/rates/)
+- **Counters, synergies and play styles:** [Counterwatch](https://www.counterwatch.gg/). Their terms allow personal, non-commercial use only.
+- **Abilities, matchup tips and map art:** the [Overwatch Wiki](https://overwatch.fandom.com/), [CC BY-SA 3.0](https://www.fandom.com/licensing). The tips in `data/guides/` are shared under the same license.
+- **Hero portraits:** © Blizzard Entertainment
+
+<sub>This is a fan project for friends. It isn't affiliated with or endorsed by Blizzard Entertainment.</sub>

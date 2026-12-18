@@ -1,7 +1,7 @@
-import { createEngine } from "./engine.js?v=13";
-import { analyzePool } from "./analysis.js?v=13";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=13";
-import { enhanceAll, enhanceSelect } from "./select.js?v=13";
+import { createEngine } from "./engine.js?v=15";
+import { analyzePool } from "./analysis.js?v=15";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=15";
+import { enhanceAll, enhanceSelect } from "./select.js?v=15";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -104,7 +104,7 @@ function mountMapArt(banner, mapId) {
   };
   const thumbs = el("div", { className: "thumbs" }, urls.map((u, i) => {
     const b = el("button", { className: i === 0 ? "on" : "", ariaLabel: `Map picture ${i + 1}` },
-      el("img", { src: sized(u), alt: "", referrerPolicy: "no-referrer", loading: "lazy" }));
+      el("img", { src: sized(u), alt: "", referrerPolicy: "no-referrer", loading: "lazy", onerror: () => { b.hidden = true; } }));
     b.onclick = () => { sfx.click(); show(i); clearInterval(slideTimers.get(banner)); };
     return b;
   }));
@@ -255,6 +255,126 @@ function heroLink(id) {
   return b;
 }
 
+// ---------- hero guides (abilities + written tips from the Overwatch Wiki, CC BY-SA) ----------
+var guideCache = new Map();
+function loadGuide(id) {
+  if (!guideCache.has(id)) guideCache.set(id, fetch(`data/guides/${id}.json?v=1`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  return guideCache.get(id);
+}
+// Written matchup tip between two heroes; the wiki writes it on either hero's page.
+async function wikiTip(a, b, kind = "vs") {
+  const [ga, gb] = await Promise.all([loadGuide(a), loadGuide(b)]);
+  const t = ga?.[kind]?.[b] || gb?.[kind]?.[a];
+  return t ? { ...t, source: (ga?.[kind]?.[b] ? ga : gb).source, other: ga?.[kind]?.[b] ? null : b } : null;
+}
+var ROLE_JOB = {
+  tank: "Make space for your team: take the first fight, soak damage, and step back to cover between cooldowns.",
+  damage: "Pressure and find picks: secure eliminations (supports first when you can) and fight from the space your tank makes.",
+  support: "Keep your team alive and add damage when it's safe. Stand where you can see your team but enemies can't easily reach you.",
+};
+var STYLE_TIP = {
+  poke: "Play from range: take high ground and off-angles, chip the enemy before the fight, and avoid getting dragged into brawls.",
+  rush: "Stick with your team: walk in together behind your tank, fight up close, and commit at the same time.",
+  dive: "Wait for your team's dive, then jump the same isolated target together, and pull back to reset between engages.",
+};
+var firstPara = (t) => t.split("\n\n")[0];
+function tipBlock(text, more) {
+  const paras = text.split("\n\n");
+  const box = el("div", { className: "tip" }, el("p", { textContent: paras[0] }));
+  if (paras.length > 1) {
+    const rest = el("div", { className: "tip-more", hidden: true }, paras.slice(1).map((p) => el("p", { textContent: p })));
+    const btn = el("button", { className: "link-btn", textContent: more || "Read more" });
+    btn.onclick = () => { rest.hidden = !rest.hidden; btn.textContent = rest.hidden ? more || "Read more" : "Show less"; };
+    box.append(rest, btn);
+  }
+  return box;
+}
+async function fillHowToPlay(box, id) {
+  const h = E.hero[id];
+  const g = await loadGuide(id);
+  const lean = h.style ? Object.entries(h.style).sort((a, b) => b[1] - a[1])[0][0] : null;
+  box.innerHTML = "";
+  box.append(el("h3", { textContent: `How to play ${h.name}` }),
+    el("ul", { className: "htp" },
+      el("li", {}, el("b", { textContent: "Your job: " }), ROLE_JOB[h.role]),
+      lean ? el("li", {}, el("b", { textContent: `Play style (${lean}): ` }), STYLE_TIP[lean]) : null));
+  if (g?.abilities?.length) {
+    box.append(el("h3", { textContent: "Abilities" }),
+      el("div", { className: "abil" }, g.abilities.map((ab) => el("div", { className: "ab" },
+        el("div", { className: "ab-top" }, el("b", { textContent: ab.name }), ab.key ? el("span", { className: "ab-key", textContent: ab.key }) : ab.type ? el("span", { className: "ab-key", textContent: ab.type }) : null),
+        el("span", { textContent: ab.desc })))));
+  }
+  const vs = Object.entries(g?.vs || {});
+  if (vs.length) {
+    box.append(el("h3", { textContent: "Matchup tips" }),
+      el("div", { className: "mtips" }, vs.sort((x, y) => E.hero[x[0]].name.localeCompare(E.hero[y[0]].name)).map(([oid, t]) =>
+        el("details", { className: "mtip" }, el("summary", {}, portrait(oid), el("b", { textContent: `vs ${E.hero[oid].name}` }), t.rating ? el("span", { className: "hint", textContent: t.rating.toLowerCase() }) : null), tipBlock(t.text)))));
+  }
+  if (g) box.append(el("p", { className: "credit" }, "Abilities and tips from the ", el("a", { href: g.source, target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), " (CC BY-SA 3.0)."));
+}
+
+// ---------- game plan (custom mode) ----------
+var planHero = null;
+async function renderPlan(ctx, role, ranked, mine) {
+  const box = $("c-plan");
+  const m = E.map[ctx.mapId];
+  const options = (mine.length ? mine : ranked).slice(0, 5).map((r) => r.heroId);
+  if (custom.current && E.hero[custom.current]?.role === role && !options.includes(custom.current)) options.unshift(custom.current);
+  if (!options.includes(planHero)) planHero = custom.current && options.includes(custom.current) ? custom.current : options[0];
+  const id = planHero;
+  if (!id) { box.innerHTML = ""; return; }
+  const token = (box.dataset.token = String(Math.random()));
+  const h = E.hero[id];
+  const o = OBJECTIVES[m.mode];
+  const sc = E.scoreHero(id, ctx);
+  const style = sc.factors.find((f) => f.key === "style");
+  const parts = [];
+  parts.push(el("div", { className: "plan-head" }, el("h3", {}, "Game ", el("span", { textContent: "plan" })),
+    el("div", { className: "plan-pick" }, options.map((x) => {
+      const b = el("button", { className: "plan-chip" + (x === id ? " on" : ""), title: E.hero[x].name }, portrait(x), E.hero[x].name);
+      b.onclick = () => { planHero = x; sfx.click(); renderPlan(ctx, role, ranked, mine); };
+      return b;
+    }))));
+  const goal = o ? (o.any || o[ctx.side] || o.attack) : "";
+  parts.push(el("div", { className: "plan-sec" }, el("h4", { textContent: `The goal on ${m.name}` }), el("p", { textContent: goal })));
+  const lean = h.style ? Object.entries(h.style).sort((a, b) => b[1] - a[1])[0][0] : null;
+  parts.push(el("div", { className: "plan-sec" }, el("h4", { textContent: `Your job as ${h.name}` }),
+    el("p", { textContent: `${ROLE_JOB[h.role]} ${lean ? STYLE_TIP[lean] : ""}` }),
+    style ? el("p", { className: "hint", textContent: `${style.headline}.` }) : null));
+  const enemyList = el("div", { className: "plan-list" });
+  const allyList = el("div", { className: "plan-list" });
+  if (ctx.enemies.length) parts.push(el("div", { className: "plan-sec" }, el("h4", { textContent: "Into their team" }), enemyList));
+  if (ctx.allies.length) parts.push(el("div", { className: "plan-sec" }, el("h4", { textContent: "With your team" }), allyList));
+  if (!ctx.enemies.length && !ctx.allies.length) parts.push(el("p", { className: "hint", textContent: "Add heroes to the teams above to get tips for each matchup." }));
+  box.replaceChildren(...parts);
+  // Fill matchup tips (wiki text when it exists, otherwise our own reasoning).
+  const enemies = ctx.enemies.map((e) => ({ e, r: E.matchup(id, e).rating })).sort((a, b) => a.r - b.r);
+  for (const { e, r } of enemies) {
+    const tip = await wikiTip(id, e, "vs");
+    if (box.dataset.token !== token) return;
+    const verdict = r >= 1 ? "You win this matchup" : r <= -1 ? "They win this matchup" : "Even matchup";
+    const why = r >= 1 ? E.matchupWhy(h, E.hero[e]) : r <= -1 ? E.matchupWhy(E.hero[e], h) : "";
+    enemyList.append(el("div", { className: "plan-row " + (r >= 1 ? "good" : r <= -1 ? "bad" : "") }, portrait(e),
+      el("div", { className: "pr-main" }, el("b", { textContent: `${E.hero[e].name} · ${verdict} (${r > 0 ? "+" : ""}${r})` }),
+        why ? el("p", { className: "hint", textContent: why }) : null,
+        tip?.other ? el("p", { className: "tip-from", textContent: `From ${E.hero[e].name}'s wiki page, so "you" means ${E.hero[e].name}:` }) : null,
+        tip ? tipBlock(tip.text, "More from the wiki") : null)));
+  }
+  for (const a2 of ctx.allies) {
+    const tip = await wikiTip(id, a2, "with");
+    if (box.dataset.token !== token) return;
+    const w = E.duo(id, a2);
+    const reason = w !== null ? E.duoReason(h, E.hero[a2], w) : "";
+    allyList.append(el("div", { className: "plan-row" + (w !== null && w >= 52 ? " good" : "") }, portrait(a2),
+      el("div", { className: "pr-main" }, el("b", { textContent: E.hero[a2].name + (w !== null ? ` · ${w}% win rate together` : "") }),
+        reason ? el("p", { className: "hint", textContent: reason }) : null,
+        tip ? tipBlock(tip.text, "More from the wiki") : (!reason ? el("p", { className: "hint", textContent: "No special pairing either way. Play your normal game alongside them." }) : null))));
+  }
+  const g = await loadGuide(id);
+  if (box.dataset.token === token && (ctx.enemies.length || ctx.allies.length))
+    box.append(el("p", { className: "credit" }, "Written tips from the ", el("a", { href: g?.source || "https://overwatch.fandom.com", target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), " (CC BY-SA 3.0) where available; the rest is our best guess from stats and play styles."));
+}
+
 // ---------- hero picker modal ----------
 function openPicker(role, current, taken, onPick) {
   sfx.open();
@@ -355,6 +475,7 @@ function renderCustom(animateTitle = true) {
   const mine = pool ? ranked.filter((r) => pool.includes(r.heroId)) : ranked;
   const grades = Object.fromEntries(mine.map((r) => [r.heroId, E.gradePick(r.heroId, ctx, role).grade]));
   renderSwap(ctx, role, ranked, mine);
+  renderPlan(ctx, role, ranked, mine);
   $("c-hint").textContent = `${ctx.enemies.length} of 5 enemies set${ctx.side ? "" : ` · ${m.mode} has no attack or defense side`}. Click a hero to see why.`;
   $("c-results").innerHTML = "";
   if (!mine.length) $("c-results").append(el("p", { className: "hint", textContent: "No heroes of this role in the selected pool. Add some in My pools." }));
@@ -855,6 +976,8 @@ function openHeroSheet(id) {
   const lo = Math.min(44, ...wins), hi = Math.max(56, ...wins);
   const compareBtn = el("button", { className: "primary", textContent: "Compare with another hero" });
   compareBtn.onclick = () => { close(); compareState.a = id; store.set("compare", compareState); document.querySelector('[data-tab="heroes"]').click(); renderCompare(); };
+  const htp = el("div", { className: "hs-box hs-wide" }, el("p", { className: "hint", textContent: "Loading how to play..." }));
+  fillHowToPlay(htp, id);
   const content = el("div", { className: "hero-sheet" },
     el("div", { className: "hs-head", style: `--hc:${h.color}` }, portrait(id),
       el("div", {}, el("h2", { textContent: h.name }), el("div", { className: "tags" }, el("span", { className: "tag", textContent: ROLE_LABEL[h.role] }), el("span", { className: "tag", textContent: h.subrole[0].toUpperCase() + h.subrole.slice(1) }))),
@@ -875,7 +998,8 @@ function openHeroSheet(id) {
         el("h3", { textContent: "Worst maps" }), el("div", { className: "chips" }, f.worst.map((x) => el("span", { className: "chip bad", textContent: `${x.m.name} ${signed(x.d)}` })))),
       el("div", { className: "hs-box" }, el("h3", { textContent: "Strong into" }), f.beats.map((u) => heroLine(u.id, signed(u.rating), u.label ? LABEL_SHORT[u.label] : null))),
       el("div", { className: "hs-box" }, el("h3", { textContent: "Struggles into" }), f.loses.map((u) => heroLine(u.id, signed(u.rating), u.label ? LABEL_SHORT[u.label] : null))),
-      el("div", { className: "hs-box" }, el("h3", { textContent: "Best duo partners" }), f.duos.length ? f.duos.map(([d, w]) => heroLine(d, w + "%", "win rate together")) : el("p", { className: "hint", textContent: "No standout duo partners." }))),
+      el("div", { className: "hs-box" }, el("h3", { textContent: "Best duo partners" }), f.duos.length ? f.duos.map(([d, w]) => heroLine(d, w + "%", "win rate together")) : el("p", { className: "hint", textContent: "No standout duo partners." })),
+      htp),
     el("div", { className: "row hs-actions" }, compareBtn));
   const close = openModal(content, "wide");
 }
@@ -958,9 +1082,9 @@ function renderCompare() {
   box.append(el("div", { className: "cmp-rows" }, keys.map((k, i) => {
     const pa = fa[k]?.points ?? 0, pb = fb[k]?.points ?? 0;
     return el("div", { className: "cmp-row", style: `--i:${i}` },
-      el("div", { className: "cmp-cell" + (pa > pb ? " lead" : "") }, el("b", { textContent: (pa > 0 ? "+" : "") + pa }), (fa[k] ? factorBody(fa[k]) : el("span", { className: "hint", textContent: "No effect." }))),
+      el("div", { className: "cmp-cell" + (pa > pb ? " lead" : ""), title: E.hero[a].name }, el("b", { textContent: (pa > 0 ? "+" : "") + pa }), (fa[k] ? factorBody(fa[k]) : el("span", { className: "hint", textContent: "No effect." }))),
       el("div", { className: "cmp-key", textContent: FACTOR_LABEL[k] }),
-      el("div", { className: "cmp-cell" + (pb > pa ? " lead" : "") }, el("b", { textContent: (pb > 0 ? "+" : "") + pb }), (fb[k] ? factorBody(fb[k]) : el("span", { className: "hint", textContent: "No effect." }))));
+      el("div", { className: "cmp-cell" + (pb > pa ? " lead" : ""), title: E.hero[b].name }, el("b", { textContent: (pb > 0 ? "+" : "") + pb }), (fb[k] ? factorBody(fb[k]) : el("span", { className: "hint", textContent: "No effect." }))));
   })));
 }
 let browseRole = "all";

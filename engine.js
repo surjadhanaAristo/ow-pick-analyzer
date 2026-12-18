@@ -249,5 +249,5 @@ export function createEngine(data) {
     return { grade: gradeRanked(ranked, heroId), gap: round1(best.score - mine.score), position, of: ranked.length, mine, best: ranked.slice(0, 3) };
   }
 
-  return { scoreHero, rankHeroes, gradePick, gradeRanked, matchup, hero, map };
+  return { scoreHero, rankHeroes, gradePick, gradeRanked, matchup, matchupWhy, duoReason, duo, hero, map };
 }

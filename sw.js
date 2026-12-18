@@ -1,6 +1,6 @@
 // Offline support: app files are cached, data is fetched fresh when online (falls back to cache offline).
-const CACHE = "owpa-v13";
-const SHELL = ["./", "index.html", "style.css?v=13", "app.js?v=13", "engine.js?v=13", "analysis.js?v=13", "fx.js?v=13", "select.js?v=13",
+const CACHE = "owpa-v15";
+const SHELL = ["./", "index.html", "style.css?v=15", "app.js?v=15", "engine.js?v=15", "analysis.js?v=15", "fx.js?v=15", "select.js?v=15",
   "data/ow-data.json", "data/map-images.json", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
