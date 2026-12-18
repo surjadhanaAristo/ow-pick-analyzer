@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Pick Analyzer">
 <title>Overwatch Pick Analyzer</title>
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
@@ -25,6 +25,7 @@
     <button data-tab="custom" class="active">Custom</button>
     <button data-tab="challenge">Challenge</button>
     <button data-tab="daily">Daily</button>
+    <button data-tab="skins">Skins</button>
     <button data-tab="report">Pool report</button>
     <button data-tab="heroes">Heroes</button>
     <button data-tab="pools">My pools</button>
@@ -79,14 +80,15 @@
         <option value="endless">Endless</option>
         <option value="timed">Timed (15s per pick)</option>
         <option value="bans">Ban phase</option>
+        <option value="infinite">Infinite</option>
+      </select></label>
+      <label hidden>Difficulty <select id="g-diff">
+        <option value="easy">Easy (4)</option>
+        <option value="normal" selected>Normal (8)</option>
+        <option value="hard">Hard (all)</option>
       </select></label>
       <label>Role <select id="g-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
-      <label>Difficulty <select id="g-diff">
-        <option value="easy">Easy (4 choices)</option>
-        <option value="normal" selected>Normal (8 choices)</option>
-        <option value="hard">Hard (every hero)</option>
-      </select></label>
-      <label class="check"><input type="checkbox" id="g-pool"> Only heroes from my pool</label>
+      <span class="hint pool-note" id="g-poolnote"></span>
       <button id="g-new" class="primary">New round</button>
       <button id="g-restart" title="Reset score, streak and rounds">Restart run</button>
     </div>
@@ -122,6 +124,22 @@
     <div id="d-round"></div>
   </section>
 
+  <!-- SKIN GUESSING GAME -->
+  <section id="tab-skins" class="tab">
+    <div class="row">
+      <label>Heroes <select id="s-role"><option value="all">All roles</option><option value="tank">Tank</option><option value="damage">Damage</option><option value="support">Support</option></select></label>
+      <p class="hint daily-rules">Guess which hero is wearing the skin. The other three choices share the same role, so it isn't too easy. Press 1 to 4 to answer and Space for the next skin.</p>
+    </div>
+    <div class="scoreboard">
+      <div class="panel"><b id="s-score">0</b><span>Score</span></div>
+      <div class="panel" id="s-streak-box"><b id="s-streak">0</b><span>Streak</span></div>
+      <div class="panel"><b id="s-best">0</b><span>Best streak</span></div>
+      <div class="panel"><b id="s-played">0</b><span>Correct</span></div>
+    </div>
+    <div id="s-round"></div>
+    <p class="credit" id="s-credit"></p>
+  </section>
+
   <!-- POOL REPORT -->
   <section id="tab-report" class="tab">
     <div class="row">
@@ -143,9 +161,22 @@
         <button data-role="all" class="on">All</button><button data-role="tank">Tank</button><button data-role="damage">Damage</button><button data-role="support">Support</button>
       </div>
       <input id="h-search" type="search" placeholder="Search heroes">
+      <label>Sort <select id="h-sort">
+        <option value="az">A to Z</option>
+        <option value="win-desc">Win rate, high to low</option>
+        <option value="win-asc">Win rate, low to high</option>
+      </select></label>
     </div>
     <p class="hint">Click a hero to see their best maps, counters, duos and how they do at each rank. Percent is win rate at your selected rank.</p>
     <div id="h-grid"></div>
+    <h2 class="rep-h">Best <span>by map</span></h2>
+    <div class="row">
+      <div class="role-tabs" id="h-maproles">
+        <button data-role="tank">Tank</button><button data-role="damage" class="on">Damage</button><button data-role="support">Support</button>
+      </div>
+      <p class="hint" id="h-maphint"></p>
+    </div>
+    <div id="h-maps"></div>
   </section>
 
   <!-- POOLS -->
@@ -166,6 +197,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=15"></script>
+<script type="module" src="app.js?v=16"></script>
 </body>
 </html>

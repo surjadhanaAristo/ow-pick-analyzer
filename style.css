@@ -623,3 +623,100 @@ label[hidden] { display: none !important; }
   .fsel-list { max-width: calc(100vw - 16px); }
 }
 @media (min-width: 1500px) { main { max-width: 1360px; } }
+
+/* ---------- round 8 ---------- */
+.pool-note { margin: 0; align-self: center; }
+.pool-note b { color: var(--text); }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; box-shadow: none; }
+.linkish:hover { background: none; transform: none; }
+.empty-report .row { justify-content: center; margin-top: 10px; }
+.run-over { text-align: center; padding: 28px 20px; }
+.run-over h2 { margin: 0 0 4px; }
+.run-stats { display: flex; justify-content: center; gap: 28px; margin: 18px 0 10px; flex-wrap: wrap; }
+.run-stats .stat { align-items: center; } .run-stats .stat b { font-size: 40px; }
+.run-best { color: var(--muted); margin: 6px 0 16px; }
+.run-best.new { color: var(--accent); font-weight: 700; }
+.run-over .next-wrap { justify-content: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.best-note { color: var(--muted); }
+/* round history details + run review */
+.hist-item { border-radius: 12px; animation: liIn 0.35s ease both; animation-delay: calc(var(--i, 0) * 30ms); }
+.hist-item > summary { list-style: none; cursor: pointer; animation: none; }
+.hist-item > summary::-webkit-details-marker { display: none; }
+.hist-item > summary::after { content: "▾"; color: var(--muted); transition: transform 0.2s; }
+.hist-item[open] > summary::after { transform: rotate(180deg); }
+.hist-item[open] > summary { background: rgba(255, 178, 107, 0.08); }
+.hist-detail { padding: 10px 12px 14px; display: grid; gap: 10px; animation: liIn 0.3s ease both; }
+.hd-map { font-weight: 700; }
+.hd-team { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hd-label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; min-width: 86px; }
+.hd-team.ally .hd-label { color: var(--ally); } .hd-team.enemy .hd-label { color: var(--enemy); }
+.hd-minis { display: flex; gap: 6px; flex-wrap: wrap; }
+.hd-mini .portrait { width: 34px; height: 34px; border-radius: 10px; }
+.hd-mini.you .portrait { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hd-you { display: flex; align-items: center; gap: 10px; }
+.hd-you .grade { width: 30px; height: 30px; font-size: 15px; border-radius: 9px; }
+.hd-top { display: grid; gap: 8px; }
+.hd-top-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.18); }
+.hd-top-row.mine { outline: 1px solid rgba(255, 178, 107, 0.5); }
+.hd-top-row .portrait { width: 38px; height: 38px; border-radius: 11px; }
+.hd-rank { font: 700 15px "Fredoka", sans-serif; color: var(--accent); min-width: 24px; padding-top: 8px; }
+.hd-top-main { flex: 1; min-width: 0; }
+.hd-top-main ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.hd-top-main li b { color: var(--text); }
+.hd-top-main li.good b { color: var(--good); } .hd-top-main li.bad b { color: var(--bad); }
+.hd-score.pos { color: var(--good); } .hd-score.neg { color: var(--bad); }
+.hd-diffs { display: grid; gap: 6px; }
+.diff-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.diff-chip { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(158, 230, 168, 0.12); color: var(--good); border: 1px solid rgba(158, 230, 168, 0.25); }
+.diff-chip.bad { background: rgba(255, 154, 143, 0.1); color: var(--bad); border-color: rgba(255, 154, 143, 0.25); }
+.run-review { text-align: left; margin-top: 18px; display: grid; gap: 10px; }
+.run-over .run-review { border-top: 1px solid var(--line); padding-top: 14px; }
+.review-row { padding: 12px 14px; display: grid; gap: 8px; animation: cardIn 0.4s ease both; animation-delay: calc(var(--i, 0) * 50ms); }
+.rv-head { display: flex; align-items: center; gap: 12px; }
+.rv-head .grade { width: 32px; height: 32px; font-size: 16px; border-radius: 10px; }
+.rv-main { flex: 1; display: flex; flex-direction: column; } .rv-main > span { font-size: 14px; color: var(--muted); } .rv-main > span b { color: var(--text); }
+.rv-portraits { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.rv-portraits .portrait { width: 36px; height: 36px; border-radius: 10px; }
+.review-sheet { max-width: 720px; }
+.review-sheet .run-review { margin-top: 0; }
+@media (max-width: 600px) { .rv-portraits { display: none; } .hd-label { min-width: 0; width: 100%; } }
+/* skin guessing game */
+.skin-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.skin-frame { position: relative; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; padding: 0; transition: box-shadow 0.4s, border-color 0.4s; }
+.skin-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(255, 178, 107, 0.22), transparent 62%); }
+.skin-img { position: relative; width: 92%; height: 92%; object-fit: contain; opacity: 0; transform: scale(0.94); transition: opacity 0.4s, transform 0.5s cubic-bezier(.2, .9, .3, 1.2); filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.45)); }
+.skin-img.in { opacity: 1; transform: none; }
+.skin-caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px; text-align: center; font: 600 17px "Fredoka", sans-serif; background: linear-gradient(transparent, rgba(20, 12, 14, 0.85)); }
+.skin-caption b { color: var(--accent); }
+.skin-frame.right { border-color: var(--good); box-shadow: 0 0 0 2px var(--good), var(--shadow); }
+.skin-frame.wrong { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad), var(--shadow); }
+.skin-side { display: grid; gap: 14px; }
+.skin-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.skin-choices .choice { position: relative; }
+.key-num { position: absolute; top: 8px; left: 10px; font-size: 12px; color: var(--muted); }
+.skin-result .verdict { flex-wrap: wrap; }
+@media (max-width: 760px) { .skin-stage { grid-template-columns: minmax(0, 1fr); } .skin-frame { aspect-ratio: auto; height: min(78vw, 42vh); } .skin-choices .choice { padding: 8px 6px; gap: 4px; } .skin-choices .choice .portrait { width: 48px; height: 48px; } #tab-skins .daily-rules { display: none; } .key-num { display: none; } }
+.skin-result .verdict { margin: 0; gap: 14px; } .skin-result .verdict .grade { width: 56px; height: 56px; font-size: 32px; }
+/* pool report: edit in place */
+.pool-edit { padding: 12px 16px; margin-bottom: 16px; }
+.pool-edit summary { cursor: pointer; font-family: "Fredoka", sans-serif; }
+.pool-edit summary::marker { color: var(--accent); }
+.pool-edit summary .hint { font-family: inherit; font-size: 13px; }
+.pool-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 12px; }
+#r-body.calm [style*="--i"], #r-body.calm .panel { animation: none !important; }
+.sugg-head .sugg-add { margin-left: auto; padding: 6px 12px; font-size: 13px; min-height: 0; }
+/* best by map */
+#h-maproles + .hint { margin: 0; align-self: center; }
+.bymap { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.bymap-card { position: relative; overflow: hidden; padding: 12px; display: grid; gap: 10px; animation: cardIn 0.4s ease both; animation-delay: calc(var(--i) * 25ms); }
+.bymap-card .mt-img { opacity: 0.22; }
+.bymap-card:hover .mt-img { opacity: 0.32; transform: scale(1.04); }
+.bm-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bm-head b { font: 600 17px "Fredoka", sans-serif; }
+.bm-top { position: relative; display: grid; gap: 6px; }
+.bm-hero { display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 6px; border-radius: 12px; background: rgba(20, 12, 14, 0.55); text-align: left; min-height: 0; }
+.bm-hero .portrait { width: 34px; height: 34px; border-radius: 10px; }
+.bm-n { font: 700 13px "Fredoka", sans-serif; color: var(--accent); width: 12px; text-align: center; }
+.bm-name { flex: 1; font-weight: 700; }
+.bm-hero .up { color: var(--good); font-weight: 700; } .bm-hero .down { color: var(--bad); font-weight: 700; }
+@media (max-width: 760px) { .bymap { grid-template-columns: minmax(0, 1fr); } }
