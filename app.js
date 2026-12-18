@@ -3,6 +3,7 @@ import { analyzePool } from "./analysis.js?v=17";
 import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=17";
 import { enhanceAll, enhanceSelect } from "./select.js?v=17";
 import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips } from "./kit.js?v=17";
+import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser } from "./auth.js?v=18";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -170,24 +171,62 @@ $("footer").innerHTML = `Data snapshot ${data.meta.builtAt}. Win, pick and ban r
 // Soft click on every button and select.
 document.addEventListener("pointerdown", (e) => { if (e.target.closest("select")) sfx.click(); });
 
-// ---------- dev mode (hidden, local only) ----------
-// Turn on with ?dev=1 in the address bar or by typing "dev" anywhere on the page; ?dev=0 or the badge turns it off.
-// Saved in this browser only. It adds engine details, like why each Daily pick ranks above the next.
-const devParam = new URLSearchParams(location.search).get("dev");
-if (devParam === "1" || devParam === "0") store.set("dev", devParam === "1");
-let devMode = store.get("dev", false);
-const devBadge = el("button", { className: "dev-badge", textContent: "DEV", title: "Dev mode is on. Click to turn it off." });
-document.querySelector(".header-right").prepend(devBadge);
-const paintDev = () => { devBadge.hidden = !devMode; document.body.classList.toggle("dev", devMode); };
-function setDev(on) { devMode = on; store.set("dev", on); paintDev(); sfx.select(); }
+// ---------- account + dev mode ----------
+// Sign in with an email link (Supabase). Dev mode is only offered to accounts with the "dev" role
+// (app_metadata.role, set in Supabase). It adds engine details, like why each Daily pick ranks above the next.
+let session = null, devMode = false;
+const accountBtn = el("button", { className: "account-btn", id: "account", textContent: "Sign in", title: "Sign in or out" });
+const devBadge = el("button", { className: "dev-badge", textContent: "DEV", title: "Dev mode is on. Click to turn it off.", hidden: true });
+document.querySelector(".header-right").prepend(devBadge, accountBtn);
+accountBtn.hidden = !authConfigured;
+const paintDev = () => {
+  devMode = isDevUser(session) && store.get("dev", false);
+  devBadge.hidden = !devMode; document.body.classList.toggle("dev", devMode);
+};
+function setDev(on) { store.set("dev", on); paintDev(); sfx.select(); } // takes effect from the next round
 devBadge.onclick = () => setDev(false);
-let devKeys = "";
-addEventListener("keydown", (e) => {
-  if (e.target.matches?.("input, select, textarea") || e.key.length !== 1) return;
-  devKeys = (devKeys + e.key.toLowerCase()).slice(-3);
-  if (devKeys === "dev") { devKeys = ""; setDev(!devMode); }
-});
-paintDev();
+function paintAccount() {
+  const email = session?.user?.email;
+  accountBtn.textContent = email ? email[0].toUpperCase() : "Sign in";
+  accountBtn.classList.toggle("signed-in", !!email);
+  accountBtn.setAttribute("aria-label", email ? `Signed in as ${email}` : "Sign in");
+  paintDev();
+}
+accountBtn.onclick = () => { sfx.click(); openAccount(); };
+function openAccount() {
+  const box = el("div", { className: "account" });
+  let close = () => {};
+  const email = session?.user?.email;
+  if (!email) {
+    const input = el("input", { type: "email", required: true, placeholder: "you@example.com", autocomplete: "email", ariaLabel: "Email" });
+    const send = el("button", { className: "primary", type: "submit", textContent: "Email me a sign-in link" });
+    const msg = el("p", { className: "hint", ariaLive: "polite" });
+    const form = el("form", { className: "account-form" }, input, send);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      send.disabled = true; msg.textContent = "Sending...";
+      try { await sendMagicLink(input.value.trim()); msg.textContent = "Check your inbox and open the link on this device to finish signing in."; sfx.select(); }
+      catch (err) { msg.textContent = `Couldn't send the link: ${err.message || err}`; send.disabled = false; }
+    };
+    box.append(el("h2", {}, "Sign ", el("span", { textContent: "in" })),
+      el("p", { className: "hint", textContent: "No password. We email you a one-time link. Your pools and history stay in this browser." }), form, msg);
+    close = openModal(box, "account-sheet");
+    setTimeout(() => input.focus(), 50);
+    return;
+  }
+  const rows = [el("p", {}, "Signed in as ", el("b", { textContent: email }))];
+  if (isDevUser(session)) {
+    const t = el("label", { className: "check dev-toggle" }, el("input", { type: "checkbox", checked: devMode }), " Dev mode: show engine details, like why each Daily pick ranks above the next");
+    t.firstChild.onchange = (e) => setDev(e.target.checked);
+    rows.push(el("div", { className: "panel dev-panel" }, el("span", { className: "dev-tag", textContent: "DEV" }), t));
+  }
+  const out = el("button", { textContent: "Sign out" });
+  out.onclick = async () => { out.disabled = true; await signOut().catch(() => {}); close(); };
+  box.append(el("h2", {}, "Your ", el("span", { textContent: "account" })), ...rows, el("div", { className: "row" }, out));
+  close = openModal(box, "account-sheet");
+}
+paintAccount();
+if (authConfigured) watchSession((s) => { session = s; paintAccount(); }).catch(() => { accountBtn.title = "Sign-in is unavailable right now"; });
 
 // ---------- pools ----------
 let pools = store.get("pools", null) || { "My pool": heroes.map((h) => h.id) };
@@ -470,7 +509,7 @@ function openPicker(role, current, taken, onPick) {
   x.onclick = close;
   const modal = el("div", { className: "modal" }, el("div", { className: "panel sheet" },
     el("div", { className: "sheet-head" }, el("h3", { textContent: `Choose a ${ROLE_LABEL[role].toLowerCase()} hero` }), search, clear, x), grid));
-  modal.onclick = (e) => e.target === modal && close();
+  modal.onclick = (e) => { if (e.target === modal) close(); }; // an on-handler returning false would cancel clicks inside (checkboxes, forms)
   document.body.append(modal);
   draw();
   search.focus({ preventScroll: true });
@@ -1614,7 +1653,7 @@ function openModal(content, cls = "") {
   const x = el("button", { className: "icon-btn sheet-x", ariaLabel: "Close", textContent: "✕" });
   x.onclick = close;
   const modal = el("div", { className: "modal" }, el("div", { className: "panel sheet " + cls }, x, content));
-  modal.onclick = (e) => e.target === modal && close();
+  modal.onclick = (e) => { if (e.target === modal) close(); }; // an on-handler returning false would cancel clicks inside (checkboxes, forms)
   document.body.append(modal);
   sfx.open();
   return close;

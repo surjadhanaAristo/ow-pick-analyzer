@@ -112,7 +112,7 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 Opening `index.html` directly won't work, because the page loads JSON files from `data/`.
 
-**Dev mode:** add `?dev=1` to the URL (or type `dev` anywhere on the page) to show engine details, like why each Daily pick ranks above the next. `?dev=0` turns it off. It's saved in your browser only.
+**Dev mode:** sign in (top right) with an account that has the `dev` role to turn on engine details, like why each Daily pick ranks above the next. The role is `app_metadata.role = "dev"`, set in Supabase (see "Sign-in setup" below). Everyone else never sees the option.
 
 ## 🙏 Credits
 
