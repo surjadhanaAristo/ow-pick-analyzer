@@ -666,8 +666,8 @@ function paintPoolNote(mode = $("g-mode").value) {
   if (mode === "bans") { note.append("Bans can be any hero not on your team."); return; }
   if (mode === "infinite") {
     const b = infiniteBest()[`${$("g-diff").value}|${$("g-role").value}`];
-    note.append("Every hero. The run ends at your first pick below ", el("b", { textContent: "B" }), ".",
-      b ? el("span", { className: "best-note", textContent: ` Your best here: ${b.rounds} rounds, ${b.score} pts.` }) : "");
+    note.append("Every hero, 4/8/all choices by difficulty. The run ends at your first pick below ", el("b", { textContent: "B" }), ".",
+      b ? el("span", { className: "best-note", textContent: ` Your best here: ${b.rounds} round${b.rounds === 1 ? "" : "s"}, ${b.score} pts.` }) : "");
     return;
   }
   const link = el("button", { className: "linkish", textContent: "edit" });
