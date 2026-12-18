@@ -1,6 +1,6 @@
 import { createEngine } from "./engine.js?v=16";
 import { analyzePool } from "./analysis.js?v=16";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead } from "./fx.js?v=16";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=16";
 import { enhanceAll, enhanceSelect } from "./select.js?v=16";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
@@ -139,8 +139,28 @@ $("rank").value = store.get("rank", "All");
 $("rank").addEventListener("change", () => { sfx.click(); store.set("rank", $("rank").value); renderCustom(); });
 
 const soundBtn = $("sound");
-const paintSound = () => { soundBtn.innerHTML = isMuted() ? ICON.off : ICON.on; soundBtn.title = isMuted() ? "Sound off" : "Sound on"; };
-soundBtn.onclick = () => { setMuted(!isMuted()); paintSound(); sfx.select(); };
+// The sound button opens a small panel with a volume slider and a mute switch.
+const soundPop = el("div", { className: "panel sound-pop", hidden: true });
+const volSlider = el("input", { type: "range", min: "0", max: "100", step: "1", value: String(Math.round(getVolume() * 100)), ariaLabel: "Volume" });
+const volVal = el("b", { className: "vol-val" });
+const muteBtn = el("button", { className: "mute-btn" });
+const paintSound = () => {
+  const off = isMuted() || getVolume() === 0;
+  soundBtn.innerHTML = off ? ICON.off : ICON.on; soundBtn.title = off ? "Sound off" : `Volume ${Math.round(getVolume() * 100)}%`;
+  volVal.textContent = isMuted() ? "Muted" : Math.round(getVolume() * 100) + "%";
+  muteBtn.textContent = isMuted() ? "Unmute" : "Mute";
+  volSlider.style.setProperty("--fill", volSlider.value + "%");
+};
+volSlider.oninput = () => { setVolume(volSlider.value / 100); if (isMuted() && volSlider.value > 0) setMuted(false); paintSound(); };
+volSlider.onchange = () => sfx.select();
+muteBtn.onclick = () => { setMuted(!isMuted()); paintSound(); sfx.select(); };
+soundPop.append(el("div", { className: "sound-row" }, el("span", { textContent: "Volume" }), volVal), volSlider, muteBtn);
+document.body.append(soundPop);
+const placePop = () => { const r = soundBtn.getBoundingClientRect(); soundPop.style.top = r.bottom + 8 + "px"; soundPop.style.right = Math.max(8, innerWidth - r.right) + "px"; };
+soundBtn.onclick = (e) => { e.stopPropagation(); soundPop.hidden = !soundPop.hidden; if (!soundPop.hidden) { placePop(); sfx.click(); } };
+document.addEventListener("pointerdown", (e) => { if (!soundPop.hidden && !soundPop.contains(e.target) && !soundBtn.contains(e.target)) soundPop.hidden = true; });
+addEventListener("keydown", (e) => { if (e.key === "Escape") soundPop.hidden = true; });
+addEventListener("resize", () => { if (!soundPop.hidden) placePop(); });
 paintSound();
 
 $("footer").innerHTML = `Data snapshot ${data.meta.builtAt}. Win, pick and ban rates: <a href="${data.meta.sources[0]}" target="_blank" rel="noopener">Blizzard hero stats</a> (Competitive, PC, Americas).
@@ -1145,7 +1165,11 @@ function renderReport(calm = false) {
   const max = Math.max(...Object.values(rep.style), 1);
   // Summary
   body.append(el("div", { className: "panel report-summary" },
-    el("div", { className: "sum-pool" }, rep.pool.map((id, i) => el("div", { className: "mini", style: `--i:${i}` }, portrait(id), E.hero[id].name))),
+    el("div", { className: "sum-pool" }, rep.pool.map((id, i) => {
+      const b = el("button", { className: "mini pool-icon remove", style: `--i:${i}`, title: `Remove ${E.hero[id].name} from "${poolName}"`, ariaLabel: `Remove ${E.hero[id].name}` }, portrait(id), E.hero[id].name);
+      b.onclick = () => editReportPool(poolName, id, false);
+      return b;
+    })),
     el("div", { className: "sum-stats" },
       stat(`${rep.coverage}/30`, "maps covered well"),
       stat(String(rep.threatCount), "enemy heroes with no good answer"),
@@ -1161,10 +1185,10 @@ function renderReport(calm = false) {
     if (s.mapsImproved.length) reasons.push(`Better on ${s.mapsImproved.map((m) => E.map[m.mapId].name).join(", ")}.`);
     if (s.styleFill.length) reasons.push(`Adds ${s.styleFill.map((x) => STYLE_LABEL[x.k].toLowerCase()).join(" and ")} your pool is missing.`);
     if (!reasons.length) reasons.push("A small all-round upgrade.");
-    const add = el("button", { className: "sugg-add", textContent: "+ Add", title: `Add ${E.hero[s.id].name} to "${poolName}"` });
-    add.onclick = () => { pools[poolName] = [...new Set([...(pools[poolName] || []), s.id])]; sfx.select(); savePools(); renderPoolGrid(); renderCustom(false); const y = scrollY; renderReport(true); scrollTo({ top: y }); };
+    const add = el("button", { className: "pool-icon add", title: `Add ${E.hero[s.id].name} to "${poolName}"`, ariaLabel: `Add ${E.hero[s.id].name} to your pool` }, portrait(s.id));
+    add.onclick = () => editReportPool(poolName, s.id, true);
     return el("div", { className: "panel sugg" + (i === 0 ? " top" : ""), style: `--i:${i}` },
-      el("div", { className: "sugg-head" }, portrait(s.id), el("div", {}, el("b", { textContent: E.hero[s.id].name }), el("span", { className: "hint", textContent: i === 0 ? "Top pick" : `Option ${i + 1}` })), add),
+      el("div", { className: "sugg-head" }, add, el("div", {}, el("b", { textContent: E.hero[s.id].name }), el("span", { className: "hint", textContent: (i === 0 ? "Top pick" : `Option ${i + 1}`) + " · click the icon to add" }))),
       el("ul", {}, reasons.map((t) => el("li", { textContent: t }))));
   })));
   // Threats + bans
@@ -1188,6 +1212,15 @@ function renderReport(calm = false) {
         el("div", { className: "mt-text" }, el("b", { textContent: E.map[m.mapId].name }), el("span", { textContent: `Play ${E.hero[m.best].name}` + (m.gap > 1 ? ` · ${E.hero[m.top].name} is better` : "") }))));
     return tile;
   })));
+}
+// Add or remove one hero from the report's pool (same storage as My pools) and re-render in place.
+function editReportPool(poolName, id, add) {
+  const set = new Set(pools[poolName] || []);
+  add ? set.add(id) : set.delete(id);
+  pools[poolName] = [...set];
+  add ? sfx.select() : sfx.click();
+  savePools(); renderPoolGrid(); renderCustom(false);
+  const y = scrollY; renderReport(true); scrollTo({ top: y });
 }
 // Add or remove heroes from the report's pool without leaving the tab (same storage as My pools).
 let poolEditOpen = false;

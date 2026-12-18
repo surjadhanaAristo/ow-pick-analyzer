@@ -704,7 +704,6 @@ label[hidden] { display: none !important; }
 .pool-edit summary .hint { font-family: inherit; font-size: 13px; }
 .pool-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 12px; }
 #r-body.calm [style*="--i"], #r-body.calm .panel { animation: none !important; }
-.sugg-head .sugg-add { margin-left: auto; padding: 6px 12px; font-size: 13px; min-height: 0; }
 /* best by map */
 #h-maproles + .hint { margin: 0; align-self: center; }
 .bymap { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
@@ -720,3 +719,26 @@ label[hidden] { display: none !important; }
 .bm-name { flex: 1; font-weight: 700; }
 .bm-hero .up { color: var(--good); font-weight: 700; } .bm-hero .down { color: var(--bad); font-weight: 700; }
 @media (max-width: 760px) { .bymap { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- round 9 ---------- */
+/* volume panel */
+.sound-pop { position: fixed; z-index: 60; width: 220px; padding: 14px 16px; display: grid; gap: 10px; background: rgba(43, 30, 34, 0.96); animation: sheetIn 0.25s cubic-bezier(.2, 1.4, .4, 1) both; }
+.sound-row { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+.vol-val { color: var(--accent); font-family: "Fredoka", sans-serif; }
+.sound-pop input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; min-height: 0; padding: 0; border: 0; box-shadow: none; border-radius: 999px; background: linear-gradient(90deg, var(--accent) var(--fill, 80%), rgba(255, 255, 255, 0.12) var(--fill, 80%)); outline: none; cursor: pointer; }
+.sound-pop input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff3e6; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 0 3px var(--accent); }
+.sound-pop input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff3e6; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 0 3px var(--accent); }
+.mute-btn { min-height: 0; padding: 6px 12px; font-size: 14px; }
+/* pool report: click icons to add/remove */
+.pool-icon { background: none; border: 0; padding: 0; min-height: 0; box-shadow: none; position: relative; cursor: pointer; color: inherit; }
+.mini.pool-icon { font: 700 12px "Nunito", sans-serif; }
+.pool-icon:hover { background: none; transform: translateY(-2px); }
+.pool-icon .portrait { transition: filter 0.2s, transform 0.2s; }
+.pool-icon::after { position: absolute; top: -4px; right: -4px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 700 14px/1 "Fredoka", sans-serif; color: #2a1a12; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+.pool-icon.remove::after { content: "×"; background: var(--bad); opacity: 0; transform: scale(0.6); transition: opacity 0.2s, transform 0.2s; }
+.pool-icon.remove:hover::after, .pool-icon.remove:focus-visible::after { opacity: 1; transform: none; }
+.pool-icon.remove:hover .portrait { filter: grayscale(0.6) brightness(0.8); }
+.pool-icon.add::after { content: "+"; background: var(--good); }
+.pool-icon.add:hover .portrait { transform: scale(1.06); }
+.sugg-head .pool-icon.add::after { top: -2px; right: -2px; }
+@media (hover: none) { .pool-icon.remove::after { opacity: 0.85; transform: scale(0.85); } }
