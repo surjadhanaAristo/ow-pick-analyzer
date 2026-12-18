@@ -37,3 +37,6 @@ python3 -I scripts/build_data.py "$RAW" "$CW" data/ow-data.json
 
 # Hero abilities and written tips from the Overwatch Wiki (optional; never blocks the stats refresh).
 python3 scripts/fetch_guides.py data/ow-data.json data/guides || echo "Skipped wiki guides."
+
+# Skin list + image links for the skin guessing game (optional; never blocks the stats refresh).
+python3 scripts/fetch_skins.py data/ow-data.json data/skins.json || echo "Skipped wiki skins."

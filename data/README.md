@@ -10,6 +10,10 @@
 - **counters[a][b] = [rating, label]**: how hard hero b counters hero a. Positive means b wins. Labels: "Wins the 1v1", "Team pressure", "Mixed threat".
 - **synergies[a]**: top 5 duo partners with their combined win rate.
 
+## Other files
+- **guides/<hero>.json**: abilities and written matchup tips from the Overwatch Wiki (CC BY-SA 3.0).
+- **skins.json**: `heroes[id] = [{ n: skin name, img: thumbnail URL }]` from each hero's "Template:<Hero>_Skins" page on the Overwatch Wiki, made by `scripts/fetch_skins.py`. Only links are stored; the site loads the images from the wiki's image host. Heroes with no skins page yet (new heroes) are left out of the skin game.
+
 ## Sources
 - Blizzard official hero stats: https://overwatch.blizzard.com/en-us/rates/
 - Counterwatch (counters, synergies, play style): https://www.counterwatch.gg/ . Their terms allow personal, non-commercial use only. Ask them before publishing.

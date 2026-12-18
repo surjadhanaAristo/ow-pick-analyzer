@@ -144,7 +144,7 @@ soundBtn.onclick = () => { setMuted(!isMuted()); paintSound(); sfx.select(); };
 paintSound();
 
 $("footer").innerHTML = `Data snapshot ${data.meta.builtAt}. Win, pick and ban rates: <a href="${data.meta.sources[0]}" target="_blank" rel="noopener">Blizzard hero stats</a> (Competitive, PC, Americas).
-  Counters, duos and play style: <a href="${data.meta.sources[1]}" target="_blank" rel="noopener">Counterwatch</a>.<br>Attack/defense advice is a rule of thumb, not stats. Map pictures from the <a href="https://overwatch.fandom.com/" target="_blank" rel="noopener">Overwatch Wiki</a>. Not affiliated with Blizzard.`;
+  Counters, duos and play style: <a href="${data.meta.sources[1]}" target="_blank" rel="noopener">Counterwatch</a>.<br>Attack/defense advice is a rule of thumb, not stats. Map pictures and skins from the <a href="https://overwatch.fandom.com/" target="_blank" rel="noopener">Overwatch Wiki</a>. Not affiliated with Blizzard.`;
 
 // Soft click on every button and select.
 document.addEventListener("pointerdown", (e) => { if (e.target.closest("select")) sfx.click(); });
@@ -975,6 +975,97 @@ document.querySelector('[data-tab="daily"]').addEventListener("click", () => { i
 document.querySelector('[data-tab="custom"]').addEventListener("click", () => { lastMap = null; renderCustom(); });
 // Timed rounds only run while the Challenge tab is open.
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab !== "challenge" && timer && AREAS.challenge.state === "picking") newRound("challenge", true); }));
+
+// ---------- skin guessing game (skin list and images from the Overwatch Wiki) ----------
+const skinGame = Object.assign({ score: 0, streak: 0, best: 0, correct: 0, played: 0 }, store.get("skinGame", {}));
+let skinData = null, skinRound = null;
+const badSkins = new Set();
+$("s-role").value = store.get("sRole", "all");
+function renderSkinBoard(changed = []) {
+  const vals = { score: skinGame.score, streak: skinGame.streak, best: skinGame.best, played: skinGame.correct };
+  for (const [k, v] of Object.entries(vals)) {
+    const n = $("s-" + k);
+    if (changed.includes(k)) { countUp(n, v, { prefix: false, duration: 500 }); n.classList.remove("bump"); void n.offsetWidth; n.classList.add("bump"); }
+    else n.textContent = v;
+  }
+  $("s-played").nextElementSibling.textContent = `Correct of ${skinGame.played}`;
+  $("s-streak-box").classList.toggle("on-fire", skinGame.streak >= 3);
+  store.set("skinGame", skinGame);
+}
+async function loadSkins() {
+  if (skinData) return skinData;
+  const res = await fetch("data/skins.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  skinData = res;
+  if (res) $("s-credit").replaceChildren("Skin list and images from the ", el("a", { href: res.source, target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), ". Skin art © Blizzard Entertainment.");
+  return res;
+}
+async function newSkinRound(quiet = false) {
+  const root = $("s-round");
+  const sd = await loadSkins();
+  if (!sd) { root.replaceChildren(el("div", { className: "panel empty-report" }, el("h3", { textContent: "Couldn't load the skin list" }), el("p", { className: "hint", textContent: "Check your connection and open this tab again." }))); return; }
+  const role = $("s-role").value;
+  const pool = heroes.filter((h) => sd.heroes[h.id]?.length && (role === "all" || h.role === role));
+  const hero = pick(pool);
+  const skins = sd.heroes[hero.id].filter((x) => !badSkins.has(x.img));
+  if (!skins.length) return newSkinRound(quiet);
+  const skin = pick(skins);
+  // Three decoys from the same role (falls back to any hero if a role is short).
+  const same = shuffle(pool.filter((h) => h.id !== hero.id && h.role === hero.role));
+  const decoys = [...same, ...shuffle(heroes.filter((h) => h.id !== hero.id && h.role !== hero.role))].slice(0, 3);
+  const options = shuffle([hero, ...decoys]);
+  skinRound = { hero: hero.id, skin, state: "picking" };
+  const img = el("img", { className: "skin-img", alt: "A hero skin", referrerPolicy: "no-referrer", src: skin.img });
+  img.onerror = () => { badSkins.add(skin.img); if (skinRound?.skin === skin && skinRound.state === "picking") newSkinRound(true); };
+  img.onload = () => img.classList.add("in");
+  const frame = el("div", { className: "panel skin-frame" }, el("div", { className: "skin-glow" }), img, el("div", { className: "skin-caption", textContent: "Whose skin is this?" }));
+  const grid = el("div", { className: "choices skin-choices" });
+  options.forEach((h, i) => {
+    const b = el("button", { className: "choice", style: `--i:${i}` }, el("span", { className: "key-num", textContent: i + 1 }), portrait(h.id), h.name);
+    b.dataset.id = h.id;
+    b.onclick = () => answerSkin(h.id, grid, frame);
+    grid.append(b);
+  });
+  root.replaceChildren(el("div", { className: "skin-stage" }, frame, el("div", { className: "skin-side" }, grid, el("div", { className: "skin-result", id: "s-result" }))));
+  if (!quiet) sfx.open();
+}
+function answerSkin(id, grid, frame) {
+  if (!skinRound || skinRound.state !== "picking") return;
+  skinRound.state = "revealed";
+  const right = id === skinRound.hero;
+  const h = E.hero[skinRound.hero];
+  grid.classList.add("locked");
+  grid.querySelectorAll("button").forEach((b) => { b.disabled = true; b.blur(); });
+  const picked = grid.querySelector(`[data-id="${id}"]`);
+  picked.classList.add("picked");
+  grid.querySelector(`[data-id="${skinRound.hero}"]`).classList.add("best");
+  skinGame.played++;
+  let pts = 0;
+  if (right) { skinGame.streak++; skinGame.correct++; pts = 100 + Math.min(skinGame.streak - 1, 10) * 10; skinGame.score += pts; }
+  else skinGame.streak = 0;
+  const newBest = skinGame.streak > skinGame.best;
+  skinGame.best = Math.max(skinGame.best, skinGame.streak);
+  frame.querySelector(".skin-caption").replaceChildren(el("b", { textContent: h.name }), ` · ${skinRound.skin.n}${/skin$/i.test(skinRound.skin.n) ? "" : " skin"}`);
+  frame.classList.add(right ? "right" : "wrong");
+  const next = el("button", { className: "primary next-btn", textContent: "Next skin" });
+  next.onclick = () => { sfx.click(); newSkinRound(); };
+  $("s-result").replaceChildren(el("div", { className: "panel verdict" + (right ? "" : " shake") },
+    el("div", { className: "grade " + (right ? "S" : "F"), textContent: right ? "✓" : "✗" }),
+    el("div", {}, el("div", { className: "title", textContent: right ? `Yes, it's ${h.name}! +${pts}` : `It was ${h.name}` }),
+      el("div", { className: "hint", textContent: right ? (skinGame.streak >= 3 ? `${skinGame.streak} in a row!` : "Nice eye.") : `You picked ${E.hero[id].name}. Streak reset.` })),
+    el("div", { className: "next-wrap" }, next, el("div", { className: "kbd-hint", textContent: "or press Space" }))));
+  sfx.grade(right ? "S" : "F");
+  if (right) floatText(picked, `+${pts}`);
+  if (right && skinGame.streak >= 5 && skinGame.streak % 5 === 0) { const r = frame.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top + 60, 160); }
+  renderSkinBoard(right ? ["score", "streak", "played", ...(newBest ? ["best"] : [])] : ["streak"]);
+}
+$("s-role").addEventListener("change", () => { store.set("sRole", $("s-role").value); newSkinRound(); });
+document.querySelector('[data-tab="skins"]').addEventListener("click", () => { renderSkinBoard(); if (!skinRound) newSkinRound(true); });
+addEventListener("keydown", (e) => {
+  if (!isActive("skins") || !skinRound || document.querySelector(".modal") || e.target.matches?.("input, select, textarea")) return;
+  if (skinRound.state === "picking" && /^[1-4]$/.test(e.key)) { const b = $("s-round").querySelectorAll(".skin-choices button")[+e.key - 1]; b?.click(); }
+  else if ((e.code === "Space" || e.key === "Enter") && skinRound.state === "revealed") { e.preventDefault(); sfx.click(); newSkinRound(); }
+  else if (e.code === "Space") e.preventDefault();
+});
 
 // ---------- swap advisor (custom mode) ----------
 function renderSwap(ctx, role, ranked, mine) {

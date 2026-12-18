@@ -33,10 +33,12 @@ Set the map, side, rank and both teams. Your hero pool is ranked and graded from
 <td width="50%" valign="top">
 
 ### 🎲 Challenge
-You get a random map and teams, and you pick the best hero. Rounds give points, and you can build streaks and choose a difficulty. Modes:
+You get a random map and teams, and you pick the best hero from your pool. Rounds give points and build streaks, and each finished run gets a review of the picks you missed. Modes:
 - **Endless** and **Timed** (15 seconds per pick)
 - **Ban phase**: ban the hero who would hurt your team most
+- **Infinite**: every hero, Easy/Normal/Hard, and the run ends at your first pick below B
 - **Daily**: the same 5 puzzles for everyone, so you can compare scores with friends
+- **Skins** tab: guess the hero from a skin
 
 </td>
 </tr>
@@ -88,9 +90,10 @@ Grades compare your pick with the best option: the top answer is an **S**, #2 is
 
 ## 🔄 Data refresh
 
-A [GitHub Action](.github/workflows/refresh-data.yml) runs **every Wednesday** and does three things:
+A [GitHub Action](.github/workflows/refresh-data.yml) runs **every Wednesday** and does four things:
 - pulls fresh rates and matchups
 - re-downloads hero guides from the wiki
+- refreshes the skin list for the skin guessing game
 - keeps last week's numbers so the site can show what changed
 
 To refresh by hand, for example right after a patch, go to **Actions → Refresh hero data → Run workflow**. See [data/README.md](data/README.md) for details.
@@ -110,6 +113,7 @@ Opening `index.html` directly won't work, because the page loads JSON files from
 - **Win, pick and ban rates:** [Blizzard's hero stats](https://overwatch.blizzard.com/en-us/rates/)
 - **Counters, synergies and play styles:** [Counterwatch](https://www.counterwatch.gg/). Their terms allow personal, non-commercial use only.
 - **Abilities, matchup tips and map art:** the [Overwatch Wiki](https://overwatch.fandom.com/), [CC BY-SA 3.0](https://www.fandom.com/licensing). The tips in `data/guides/` are shared under the same license.
+- **Skin list and skin images (Skins tab):** the [Overwatch Wiki](https://overwatch.fandom.com/wiki/Skins). `scripts/fetch_skins.py` saves skin names and links to the wiki's image host in `data/skins.json`; the images aren't copied into this repo. Skin art © Blizzard Entertainment.
 - **Hero portraits:** © Blizzard Entertainment
 
 <sub>This is a fan project for friends. It isn't affiliated with or endorsed by Blizzard Entertainment.</sub>

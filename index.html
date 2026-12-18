@@ -25,6 +25,7 @@
     <button data-tab="custom" class="active">Custom</button>
     <button data-tab="challenge">Challenge</button>
     <button data-tab="daily">Daily</button>
+    <button data-tab="skins">Skins</button>
     <button data-tab="report">Pool report</button>
     <button data-tab="heroes">Heroes</button>
     <button data-tab="pools">My pools</button>
@@ -121,6 +122,22 @@
       <div class="panel wide"><div id="d-grades" class="daily-grades mini-grades"></div><span>Your grades</span></div>
     </div>
     <div id="d-round"></div>
+  </section>
+
+  <!-- SKIN GUESSING GAME -->
+  <section id="tab-skins" class="tab">
+    <div class="row">
+      <label>Heroes <select id="s-role"><option value="all">All roles</option><option value="tank">Tank</option><option value="damage">Damage</option><option value="support">Support</option></select></label>
+      <p class="hint daily-rules">Guess which hero is wearing the skin. The other three choices share the same role, so it isn't too easy. Press 1 to 4 to answer and Space for the next skin.</p>
+    </div>
+    <div class="scoreboard">
+      <div class="panel"><b id="s-score">0</b><span>Score</span></div>
+      <div class="panel" id="s-streak-box"><b id="s-streak">0</b><span>Streak</span></div>
+      <div class="panel"><b id="s-best">0</b><span>Best streak</span></div>
+      <div class="panel"><b id="s-played">0</b><span>Correct</span></div>
+    </div>
+    <div id="s-round"></div>
+    <p class="credit" id="s-credit"></p>
   </section>
 
   <!-- POOL REPORT -->
