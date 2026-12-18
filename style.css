@@ -789,3 +789,16 @@ label[hidden] { display: none !important; }
 .h2h-cols .htp { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 14px; }
 .h2h-wiki { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 @media (max-width: 760px) { .htp-cards, .h2h-cols { grid-template-columns: minmax(0, 1fr); } .h2h-side .portrait { width: 44px; height: 44px; } .h2h-pick .fsel { min-width: 160px; } }
+/* maps tab: expandable map tips */
+#tab-maps .row { gap: 10px; }
+#h-mapmodes { flex-wrap: wrap; }
+.bm-row { display: grid; gap: 4px; }
+.bm-hero { width: 100%; cursor: pointer; }
+.bm-hero .hero-link .portrait { width: 34px; height: 34px; border-radius: 10px; }
+.bm-chev { color: var(--muted); transition: transform 0.2s; font-size: 12px; }
+.bm-hero.open { background: rgba(255, 178, 107, 0.14); }
+.bm-hero.open .bm-chev { transform: rotate(180deg); }
+.bm-tips { padding: 8px 10px 10px; border-radius: 12px; background: rgba(20, 12, 14, 0.78); font-size: 13px; animation: liIn 0.25s ease both; }
+.bm-tips .htp { margin: 0; padding-left: 16px; display: grid; gap: 5px; }
+.bm-tips b { color: var(--accent); }
+@media (max-width: 760px) { #h-mapmodes { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; } #h-mapmodes::-webkit-scrollbar { display: none; } #h-mapmodes button { flex: none; } #tab-maps .rep-h { margin-top: 4px; } }

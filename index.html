@@ -25,6 +25,7 @@
     <button data-tab="custom" class="active">Custom</button>
     <button data-tab="challenge">Challenge</button>
     <button data-tab="daily">Daily</button>
+    <button data-tab="maps">Maps</button>
     <button data-tab="report">Pool report</button>
     <button data-tab="heroes">Heroes</button>
     <button data-tab="pools">My pools</button>
@@ -130,6 +131,21 @@
     <div id="d-round"></div>
   </section>
 
+  <!-- MAPS -->
+  <section id="tab-maps" class="tab">
+    <h2 class="rep-h">Best heroes <span>by map</span></h2>
+    <div class="row">
+      <div class="role-tabs" id="h-maproles">
+        <button data-role="tank">Tank</button><button data-role="damage" class="on">Damage</button><button data-role="support">Support</button>
+      </div>
+      <div class="role-tabs" id="h-mapmodes">
+        <button data-mode="all" class="on">All maps</button><button data-mode="Control">Control</button><button data-mode="Escort">Escort</button><button data-mode="Hybrid">Hybrid</button><button data-mode="Push">Push</button><button data-mode="Flashpoint">Flashpoint</button>
+      </div>
+    </div>
+    <p class="hint" id="h-maphint"></p>
+    <div id="h-maps"></div>
+  </section>
+
   <!-- POOL REPORT -->
   <section id="tab-report" class="tab">
     <div class="row">
@@ -159,14 +175,6 @@
     </div>
     <p class="hint">Click a hero to see their best maps, counters, duos and how they do at each rank. Percent is win rate at your selected rank.</p>
     <div id="h-grid"></div>
-    <h2 class="rep-h">Best <span>by map</span></h2>
-    <div class="row">
-      <div class="role-tabs" id="h-maproles">
-        <button data-role="tank">Tank</button><button data-role="damage" class="on">Damage</button><button data-role="support">Support</button>
-      </div>
-      <p class="hint" id="h-maphint"></p>
-    </div>
-    <div id="h-maps"></div>
   </section>
 
   <!-- POOLS -->

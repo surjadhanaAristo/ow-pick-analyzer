@@ -1550,23 +1550,25 @@ document.querySelectorAll("#h-roles button").forEach((b) => (b.onclick = () => {
 $("h-search").oninput = renderBrowser;
 $("h-sort").value = store.get("hSort", "az");
 $("h-sort").addEventListener("change", () => { store.set("hSort", $("h-sort").value); renderBrowser(); });
-document.querySelector('[data-tab="heroes"]').addEventListener("click", () => { renderCompare(); renderBrowser(); renderBestByMap(); });
-$("rank").addEventListener("change", () => { if ($("tab-heroes").classList.contains("active")) { renderCompare(); renderBrowser(); renderBestByMap(); } });
+document.querySelector('[data-tab="heroes"]').addEventListener("click", () => { renderCompare(); renderBrowser(); });
+$("rank").addEventListener("change", () => { if ($("tab-heroes").classList.contains("active")) { renderCompare(); renderBrowser(); } });
 
 // ---------- best heroes by map ----------
 // Map win rates are all-ranks only, so the selected rank shifts each hero by how they do at that rank vs overall.
-let mapRole = store.get("mapRole", "damage");
+let mapRole = store.get("mapRole", "damage"), mapMode = "all";
+const openTips = new Set(); // "mapId|heroId" rows whose tips are expanded
 function renderBestByMap() {
   const box = $("h-maps");
   const rank = $("rank").value;
   const tier = data.stats.byTier[rank] || data.stats.byTier.All, all = data.stats.byTier.All;
   document.querySelectorAll("#h-maproles button").forEach((b) => b.classList.toggle("on", b.dataset.role === mapRole));
   $("h-maphint").textContent = rank === "All"
-    ? "Top 3 by win rate on each map (all ranks). Click a hero to open their page."
-    : `Map win rate, adjusted by how each hero does in ${rank} compared with all ranks. Click a hero to open their page.`;
+    ? "Top 3 by win rate on each map (all ranks). Tap a hero for how to play them on that map, or their portrait for their page."
+    : `Map win rate, adjusted by how each hero does in ${rank} compared with all ranks. Tap a hero for map tips, or their portrait for their page.`;
+  document.querySelectorAll("#h-mapmodes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mapMode));
   box.innerHTML = "";
   const MODE_ORDER = ["Control", "Escort", "Hybrid", "Push", "Flashpoint"];
-  const maps = [...data.maps].sort((a, b) => MODE_ORDER.indexOf(a.mode) - MODE_ORDER.indexOf(b.mode) || a.name.localeCompare(b.name));
+  const maps = data.maps.filter((m) => mapMode === "all" || m.mode === mapMode).sort((a, b) => MODE_ORDER.indexOf(a.mode) - MODE_ORDER.indexOf(b.mode) || a.name.localeCompare(b.name));
   const grid = el("div", { className: "bymap" });
   maps.forEach((m, i) => {
     const ms = data.stats.byMap[m.id] || {};
@@ -1581,15 +1583,35 @@ function renderBestByMap() {
       img ? el("img", { className: "mt-img", src: sized(img), alt: "", referrerPolicy: "no-referrer", loading: "lazy", onerror() { this.remove(); } }) : null,
       el("div", { className: "bm-head" }, el("b", { textContent: m.name }), el("span", { className: "tag", textContent: m.mode })),
       el("div", { className: "bm-top" }, top.map((t, j) => {
-        const b = el("button", { className: "bm-hero", title: `${E.hero[t.id].name}: ${t.raw}% on ${m.name}${t.shift ? ` (${t.shift > 0 ? "+" : ""}${Math.round(t.shift * 10) / 10} in ${rank})` : ""}` },
-          el("span", { className: "bm-n", textContent: j + 1 }), portrait(t.id), el("span", { className: "bm-name", textContent: E.hero[t.id].name }), el("span", { className: t.win >= 50 ? "up" : "down", textContent: t.win + "%" }));
-        b.onclick = () => openHeroSheet(t.id);
-        return b;
+        const key = `${m.id}|${t.id}`;
+        const tips = el("div", { className: "bm-tips", hidden: !openTips.has(key) });
+        const pic = heroLink(t.id);
+        const b = el("button", { className: "bm-hero", ariaExpanded: String(openTips.has(key)), title: `${E.hero[t.id].name}: ${t.raw}% on ${m.name}${t.shift ? ` (${t.shift > 0 ? "+" : ""}${Math.round(t.shift * 10) / 10} in ${rank})` : ""}` },
+          el("span", { className: "bm-n", textContent: j + 1 }), pic, el("span", { className: "bm-name", textContent: E.hero[t.id].name }), el("span", { className: t.win >= 50 ? "up" : "down", textContent: t.win + "%" }), el("span", { className: "bm-chev", textContent: "▾" }));
+        const fill = async () => {
+          if (tips.childElementCount) return;
+          const h = E.hero[t.id], kit = await kitOf(t.id);
+          const d = Math.round((t.raw - all[t.id].win) * 10) / 10;
+          const statLine = `**${t.raw}%** win rate on ${m.name} vs **${all[t.id].win}%** on all maps (${d > 0 ? "+" : ""}${d}).`;
+          tips.replaceChildren(el("ul", { className: "htp" }, mapTips(h, m, kit, statLine, CONTROL_POINTS[m.id]).map((x) => el("li", {}, ...rich(x)))));
+        };
+        if (openTips.has(key)) fill();
+        b.onclick = () => {
+          tips.hidden = !tips.hidden;
+          tips.hidden ? openTips.delete(key) : openTips.add(key);
+          b.setAttribute("aria-expanded", String(!tips.hidden)); b.classList.toggle("open", !tips.hidden);
+          sfx.click(); if (!tips.hidden) fill();
+        };
+        if (openTips.has(key)) b.classList.add("open");
+        return el("div", { className: "bm-row" }, b, tips);
       }))));
   });
   box.append(grid);
 }
 document.querySelectorAll("#h-maproles button").forEach((b) => (b.onclick = () => { mapRole = b.dataset.role; store.set("mapRole", mapRole); sfx.click(); renderBestByMap(); }));
+document.querySelectorAll("#h-mapmodes button").forEach((b) => (b.onclick = () => { mapMode = b.dataset.mode; sfx.click(); renderBestByMap(); }));
+document.querySelector('[data-tab="maps"]').addEventListener("click", renderBestByMap);
+$("rank").addEventListener("change", () => { if (isActive("maps")) renderBestByMap(); });
 
 // ---------- first-visit tour ----------
 const TOUR = [

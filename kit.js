@@ -149,6 +149,10 @@ export function mapTips(h, m, kit, stat, points) {
   if (kit?.known) {
     if (has(kit, "flight") && ["Escort", "Hybrid", "Control"].includes(m.mode)) tips.push(`**Use the height:** ${tool(kit, "flight")} lets you fight from above the chokes and the point, where few heroes can look.`);
     else if (has(kit, "mobility") && ["Push", "Flashpoint"].includes(m.mode)) tips.push(`**Rotate fast:** use ${tool(kit, "mobility")} to get between points and side routes before the enemy does.`);
+    else if (has(kit, "mobility") && ["Escort", "Hybrid"].includes(m.mode)) tips.push(`**Get around the choke:** use ${tool(kit, "mobility")} to take a side route on ${m.name} instead of walking into the choke.`);
+    else if (has(kit, "mobility") && m.mode === "Control") tips.push(`**Contest late:** ${tool(kit, "mobility")} lets you touch the point at the last second to stop a capture.`);
+    if (has(kit, "heal") && h.role === "support" && ["Push", "Flashpoint"].includes(m.mode)) tips.push(`**Long distances:** heal on the move with ${tool(kit, "heal")} so no one arrives at the fight half-dead.`);
+    if (has(kit, "antiheal") && m.mode === "Control") tips.push(`**Win the brawl:** save ${tool(kit, "antiheal")} for when the enemy stacks on the point together.`);
     if (has(kit, "barrier") && ["Escort", "Hybrid", "Push"].includes(m.mode)) tips.push(`**Break the choke:** ${tool(kit, "barrier")} lets your team walk through the chokes on ${m.name}.`);
     if (has(kit, "cc") && m.mode === "Control") tips.push(`**Clear the point:** ${tool(kit, "cc")} can knock, stop or catch enemies trying to touch the point.`);
     if (kit.weapon.long && ["Escort", "Hybrid"].includes(m.mode)) tips.push(`**Long sightlines:** ${m.name} has long routes toward the payload, a good fit for ${kit.weaponName}.`);
