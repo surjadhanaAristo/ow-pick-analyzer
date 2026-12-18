@@ -122,7 +122,7 @@ Sign-in is off until `config.js` has a Supabase project URL and anon key. To tur
 1. Create a free project at [supabase.com](https://supabase.com).
 2. **Authentication > Sign In / Providers**: make sure **Email** is enabled (magic links are on by default).
 3. **Authentication > URL Configuration**: set **Site URL** to `https://surjadhanaaristo.github.io/ow-pick-analyzer/` and add it to **Redirect URLs**, plus `http://localhost:8000/` for local testing.
-4. **Project Settings > API**: copy the **Project URL** and the **anon public** key into `config.js`. Both are meant to be public.
+4. **Project Settings > API**: copy the **Project URL** and the **publishable** key (or legacy **anon public** key) into `config.js`. Both are meant to be public.
 5. Sign in once on the site with the developer's email, so the user exists.
 6. In the **SQL Editor**, give that account the dev role, then sign out and back in:
 
