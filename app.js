@@ -493,13 +493,15 @@ const POINTS = { S: 130, A: 100, B: 70, C: 40, D: 15, F: 0 };
 const TIME_LIMIT = 15; // seconds in timed mode
 const DAILY_ROUNDS = 5;
 const DAILY_RANK = "All"; // the daily is always All ranks + Normal so everyone plays the same puzzle
-// A "run" is the current Challenge session. Changing mode, role, difficulty, pool or rank starts a new run.
+// A "run" is the current Challenge session. Changing mode, role, pool or rank starts a new run.
+// Endless, Timed and Ban phase have no difficulty: you choose from every hero in your active pool.
+const POOL_DIFF = { choices: 99, mult: 1 };
 const game = Object.assign({ score: 0, streak: 0, best: 0, rounds: 0, key: "" }, store.get("game", {}));
 let roundHistory = store.get("history", []);
-$("g-role").value = store.get("gRole", "damage"); $("g-diff").value = store.get("gDiff", "normal");
+$("g-role").value = store.get("gRole", "damage");
 $("g-mode").value = ["endless", "timed", "bans"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
 $("d-role").value = store.get("dRole", "damage"); $("d-diff").value = store.get("dDiff", "hard");
-const runKey = () => [$("g-mode").value, $("g-role").value, $("g-diff").value, $("g-pool").checked ? activePool : "", $("rank").value].join("|");
+const runKey = () => [$("g-mode").value, $("g-role").value, activePool, $("rank").value].join("|");
 function resetRun() {
   Object.assign(game, { score: 0, streak: 0, rounds: 0, key: runKey() });
   renderBoard();
@@ -571,23 +573,47 @@ function banView(r) {
     .replace(/the enemy team/g, "your team").replace(/^Counters your team$/, "Counters your team");
   return { ...r, factors: r.factors.map((f) => ({ ...f, headline: fix(f.headline), details: f.details.map(fix), text: fix(f.text) })) };
 }
+// Shows which pool the Challenge draws from (Ban phase uses every hero instead).
+function paintPoolNote(mode = $("g-mode").value) {
+  const note = $("g-poolnote");
+  note.innerHTML = "";
+  if (mode === "bans") { note.append("Bans can be any hero not on your team."); return; }
+  const link = el("button", { className: "linkish", textContent: "edit" });
+  link.onclick = () => document.querySelector('nav [data-tab="pools"]').click();
+  note.append("Choices come from your pool ", el("b", { textContent: activePool }), " (", link, ")");
+}
+function emptyPoolMessage(root, role, n) {
+  AREAS.challenge.state = "idle";
+  const go = el("button", { className: "primary", textContent: "Open My pools" });
+  go.onclick = () => { sfx.click(); document.querySelector('nav [data-tab="pools"]').click(); };
+  const r = ROLE_LABEL[role].toLowerCase();
+  root.append(el("div", { className: "panel empty-report" },
+    el("h3", { textContent: n ? `Only one ${r} hero in "${activePool}"` : `No ${r} heroes in "${activePool}"` }),
+    el("p", { className: "hint", textContent: `Challenge rounds use the heroes in your active pool. Add at least two ${r} heroes to it, or pick another role above.` }),
+    el("div", { className: "row" }, go)));
+}
 function newRound(kind = "challenge", quiet = false) {
   const isDaily = kind === "daily";
   const area = AREAS[kind];
   if (!isDaily) stopTimer();
   const role = isDaily ? $("d-role").value : $("g-role").value;
-  const diffKey = isDaily ? $("d-diff").value : $("g-diff").value;
+  const diffKey = isDaily ? $("d-diff").value : null;
   const mode = isDaily ? "daily" : $("g-mode").value;
   if (isDaily) { store.set("dRole", role); store.set("dDiff", diffKey); }
   else {
-    store.set("gRole", role); store.set("gDiff", diffKey); store.set("gMode", mode);
+    store.set("gRole", role); store.set("gMode", mode);
     if (game.key !== runKey()) resetRun();
     // Bans don't depend on your role or pool, so hide those controls.
-    $("g-role").closest("label").hidden = $("g-pool").closest("label").hidden = mode === "bans";
+    $("g-role").closest("label").hidden = mode === "bans";
+    paintPoolNote(mode);
   }
-  const diff = DIFF[diffKey];
+  const diff = isDaily ? DIFF[diffKey] : POOL_DIFF;
   const root = $(area.root);
   root.innerHTML = "";
+  if (!isDaily && mode !== "bans") {
+    const inPool = byRole(role).filter((h) => (pools[activePool] || []).includes(h.id));
+    if (inPool.length < 2) return emptyPoolMessage(root, role, inPool.length);
+  }
 
   let rand = Math.random;
   let daily = null;
@@ -624,9 +650,9 @@ function newRound(kind = "challenge", quiet = false) {
   const enemies = ROLE_SLOTS.map((r) => drawEnemy(r));
   const ctx = { rank: isDaily ? DAILY_RANK : $("rank").value, mapId: m.id, side, allies: allies.filter(Boolean), enemies };
   const teammates = new Set(ctx.allies);
-  const usePool = !daily && $("g-pool").checked;
+  const usePool = !daily;
   let options = byRole(role).filter((h) => !teammates.has(h.id) && (!usePool || poolIds.includes(h.id))).map((h) => h.id);
-  if (options.length < 2) options = byRole(role).filter((h) => !teammates.has(h.id)).map((h) => h.id);
+  if (options.length < 2) options = byRole(role).filter((h) => !teammates.has(h.id)).map((h) => h.id); // safety net, teammates avoid your pool
   // Ban phase: candidates are every hero not on your team, scored by how strong they'd be against your team.
   const banCtx = bans ? { rank: ctx.rank, mapId: m.id, side: side ? (side === "attack" ? "defense" : "attack") : null, allies: [], enemies: allies } : null;
   if (bans) options = heroes.filter((h) => !allies.includes(h.id)).map((h) => h.id);
@@ -787,7 +813,7 @@ function renderDailyDone(daily) {
 function goNext(kind) { sfx.click(); newRound(kind); scrollTo({ top: 0, behavior: "smooth" }); }
 $("g-new").onclick = () => { sfx.click(); newRound("challenge"); };
 $("g-restart").onclick = () => { sfx.click(); resetRun(); newRound("challenge"); };
-for (const id of ["g-mode", "g-role", "g-diff", "g-pool"]) $(id).addEventListener("change", () => newRound("challenge"));
+for (const id of ["g-mode", "g-role"]) $(id).addEventListener("change", () => newRound("challenge"));
 for (const id of ["d-role", "d-diff"]) $(id).addEventListener("change", () => newRound("daily"));
 $("rank").addEventListener("change", () => { if (game.key !== runKey()) newRound("challenge", true); });
 // Space (or Enter) starts the next round once a pick is revealed.
@@ -799,7 +825,11 @@ addEventListener("keydown", (e) => {
   if ((e.code === "Space" || e.key === "Enter") && st === "revealed") { e.preventDefault(); goNext(kind); }
   else if (e.code === "Space" && st === "picking") e.preventDefault(); // never re-trigger a focused hero
 });
-document.querySelector('[data-tab="challenge"]').addEventListener("click", () => setBackdrop($("g-round").dataset.map || mapSelect.value));
+document.querySelector('[data-tab="challenge"]').addEventListener("click", () => {
+  // The active pool may have changed in another tab: start a fresh run if so.
+  if (game.key !== runKey() || !$("g-round").children.length) newRound("challenge", true); else paintPoolNote();
+  setBackdrop($("g-round").dataset.map || mapSelect.value);
+});
 document.querySelector('[data-tab="daily"]').addEventListener("click", () => { if (AREAS.daily.state === "idle" && !$("d-round").children.length) newRound("daily", true); setBackdrop($("d-round").dataset.map || mapSelect.value); });
 document.querySelector('[data-tab="custom"]').addEventListener("click", () => { lastMap = null; renderCustom(); });
 // Timed rounds only run while the Challenge tab is open.
