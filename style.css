@@ -924,3 +924,18 @@ select:hover, input:hover { border-color: rgba(255, 127, 150, 0.45); }
 @media (max-width: 760px) { h1 .logo { width: 30px; height: 30px; border-radius: 8px; } .aurora { opacity: 0.4; } }
 .header-right .dev-badge { margin-bottom: 9px; } .header-right .account-btn { margin-bottom: 1px; }
 .h2h-disputed { margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; font-size: 14px; background: rgba(255, 210, 122, 0.1); border: 1px solid rgba(255, 210, 122, 0.35); } .h2h-disputed b { color: #ffd27a; }
+/* daily leaderboard + profile */
+.lb-board { padding: 16px 18px; margin-top: 14px; display: grid; gap: 10px; }
+.lb-board h3 { margin: 0; } .lb-board h3 span { background: var(--brand-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.board-tabs { justify-self: start; }
+.board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.board-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 52px; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.16); animation: liIn 0.35s ease both; animation-delay: calc(var(--i) * 40ms); }
+.board-list li.me { background: rgba(255, 127, 150, 0.14); box-shadow: 0 0 0 1px rgba(255, 127, 150, 0.45); }
+.board-n { font: 700 15px "Fredoka", sans-serif; color: var(--muted); }
+.board-list b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-grades { display: flex; gap: 3px; }
+.board-grades .grade { width: 20px; height: 20px; font-size: 11px; border-radius: 6px; font-style: normal; display: grid; place-items: center; }
+.board-pts { font: 700 16px "Fredoka", sans-serif; text-align: right; }
+.board-prof { display: grid; gap: 10px; padding: 12px 14px; margin: 12px 0; }
+.board-prof label { display: grid; } .board-prof .row { display: flex; gap: 8px; } .board-prof .row input { flex: 1; }
+@media (max-width: 760px) { .board-list li { grid-template-columns: 24px minmax(0, 1fr) 46px; } .board-grades { grid-column: 2; grid-row: 2; } .board-pts { grid-row: 1 / span 2; grid-column: 3; } }

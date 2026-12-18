@@ -3,7 +3,7 @@ import { analyzePool } from "./analysis.js?v=19";
 import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=19";
 import { enhanceAll, enhanceSelect } from "./select.js?v=19";
 import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips } from "./kit.js?v=19";
-import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser } from "./auth.js?v=19";
+import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=19";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -26,8 +26,9 @@ const el = (tag, props = {}, ...kids) => {
 };
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem("owpa." + k)) ?? d; } catch { return d; } },
-  set: (k, v) => { try { localStorage.setItem("owpa." + k, JSON.stringify(v)); } catch {} },
+  set: (k, v) => { try { localStorage.setItem("owpa." + k, JSON.stringify(v)); } catch {} storeHook?.(k); },
 };
+let storeHook = null; // account sync listens here
 
 const data = await (await fetch("data/ow-data.json")).json();
 const mapImages = await fetch("data/map-images.json").then((r) => r.json()).catch(() => ({}));
@@ -172,6 +173,73 @@ $("footer").innerHTML = `Data snapshot ${data.meta.builtAt}. Win, pick and ban r
 // Soft click on every button and select.
 document.addEventListener("pointerdown", (e) => { if (e.target.closest("select")) sfx.click(); });
 
+// ---------- account sync ----------
+// When signed in, pools, priority stars, history, Infinite bests, today's dailies and your board name are
+// saved to your account (Supabase table user_state, readable and writable only by you), so they follow you
+// between devices. Each key keeps the newer copy; history and dailies are merged.
+const SYNC_KEYS = ["pools", "activePool", "poolPriority", "history", "infiniteBest", "dailies", "profile"];
+const syncTimes = () => store.get("syncTimes", {});
+let syncUser = null, syncTimer = null, syncApplying = false;
+storeHook = (k) => {
+  if (!SYNC_KEYS.includes(k) || syncApplying) return;
+  const t = syncTimes(); t[k] = Date.now();
+  try { localStorage.setItem("owpa.syncTimes", JSON.stringify(t)); } catch {}
+  if (syncUser) { clearTimeout(syncTimer); syncTimer = setTimeout(pushSync, 1500); }
+};
+const localSnapshot = () => Object.fromEntries(SYNC_KEYS.map((k) => [k, { v: store.get(k, null), t: syncTimes()[k] || 0 }]));
+function mergeKey(k, mine, theirs) {
+  if (!theirs || theirs.v == null) return mine;
+  if (!mine || mine.v == null) return theirs;
+  if (k === "history") { // keep every round from both devices, newest first
+    const seen = new Set(), all = [...mine.v, ...theirs.v].filter((h) => !seen.has(h.t) && seen.add(h.t)).sort((a, b) => b.t - a.t).slice(0, 25);
+    return { v: all, t: Math.max(mine.t, theirs.t) };
+  }
+  if (k === "dailies") { // per daily, keep the one with more rounds played
+    const v = { ...mine.v };
+    for (const [key, d] of Object.entries(theirs.v)) if (!v[key] || d.grades.length > v[key].grades.length) v[key] = d;
+    return { v, t: Math.max(mine.t, theirs.t) };
+  }
+  if (k === "infiniteBest") { // per difficulty and role, keep the better run
+    const v = { ...mine.v };
+    for (const [key, r] of Object.entries(theirs.v)) if (!v[key] || r.rounds > v[key].rounds || (r.rounds === v[key].rounds && r.score > v[key].score)) v[key] = r;
+    return { v, t: Math.max(mine.t, theirs.t) };
+  }
+  return theirs.t > mine.t ? theirs : mine;
+}
+async function pushSync() {
+  const sb = await getClient();
+  if (!sb || !syncUser) return;
+  const { error } = await sb.from("user_state").upsert({ user_id: syncUser, data: localSnapshot(), updated_at: new Date().toISOString() });
+  paintSyncStatus(error ? `Couldn't sync: ${error.message}` : `Synced ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+}
+async function pullSync(userId) {
+  const sb = await getClient();
+  const { data: row, error } = await sb.from("user_state").select("data").eq("user_id", userId).maybeSingle();
+  if (error) { paintSyncStatus(`Couldn't sync: ${error.message}`); return; }
+  const mine = localSnapshot(), theirs = row?.data || {};
+  let changed = false;
+  syncApplying = true;
+  const t = syncTimes();
+  for (const k of SYNC_KEYS) {
+    const m = mergeKey(k, mine[k], theirs[k]);
+    if (JSON.stringify(m.v) !== JSON.stringify(mine[k].v)) { store.set(k, m.v); changed = true; }
+    t[k] = m.t;
+  }
+  syncApplying = false;
+  try { localStorage.setItem("owpa.syncTimes", JSON.stringify(t)); } catch {}
+  await pushSync();
+  // Simplest way to show merged pools and history everywhere: reload once (only when something changed).
+  if (changed && !sessionStorage.getItem("owpa.syncReloaded")) { sessionStorage.setItem("owpa.syncReloaded", "1"); location.reload(); }
+}
+let syncStatus = "";
+function paintSyncStatus(text) { syncStatus = text; const n = document.querySelector(".sync-status"); if (n) n.textContent = text; }
+function onSessionForSync(s) {
+  const id = s?.user?.id || null;
+  if (id === syncUser) return;
+  syncUser = id;
+  if (id) pullSync(id).catch((e) => paintSyncStatus(`Couldn't sync: ${e.message || e}`));
+}
+
 // ---------- account + dev mode ----------
 // Sign in with an email link (Supabase). Dev mode is only offered to accounts with the "dev" role
 // (app_metadata.role, set in Supabase). It adds engine details, like why each Daily pick ranks above the next.
@@ -221,13 +289,27 @@ function openAccount() {
     t.firstChild.onchange = (e) => setDev(e.target.checked);
     rows.push(el("div", { className: "panel dev-panel" }, el("span", { className: "dev-tag", textContent: "DEV" }), t));
   }
+  // Name and friend group for the daily leaderboard (saved with your account).
+  const prof = store.get("profile", {});
+  const nameIn = el("input", { value: prof.name || "", maxLength: 20, placeholder: "e.g. ari", ariaLabel: "Board name" });
+  const groupIn = el("input", { value: prof.group || "", maxLength: 12, placeholder: "e.g. K7Q2XM", ariaLabel: "Friend group code" });
+  const newCode = el("button", { type: "button", textContent: "New code" });
+  newCode.onclick = () => { groupIn.value = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join(""); saveProf(); };
+  const saveProf = () => { store.set("profile", { name: nameIn.value.trim().slice(0, 20), group: groupIn.value.trim().toUpperCase().slice(0, 12) }); groupIn.value = groupIn.value.trim().toUpperCase(); };
+  nameIn.onchange = saveProf; groupIn.onchange = saveProf;
+  rows.push(el("div", { className: "panel board-prof" },
+    el("b", { textContent: "Daily leaderboard" }),
+    el("label", {}, "Your name on the board", nameIn),
+    el("label", {}, "Friend group code", el("div", { className: "row" }, groupIn, newCode)),
+    el("p", { className: "hint", textContent: "Share your group code with friends. Everyone with the same code shows up on your group's board." })));
+  rows.push(el("p", { className: "hint sync-status", textContent: syncStatus || "Your pools, history and bests sync to this account." }));
   const out = el("button", { textContent: "Sign out" });
   out.onclick = async () => { out.disabled = true; await signOut().catch(() => {}); close(); };
   box.append(el("h2", {}, "Your ", el("span", { textContent: "account" })), ...rows, el("div", { className: "row" }, out));
   close = openModal(box, "account-sheet");
 }
 paintAccount();
-if (authConfigured) watchSession((s) => { session = s; paintAccount(); }).catch(() => { accountBtn.title = "Sign-in is unavailable right now"; });
+if (authConfigured) watchSession((s) => { session = s; paintAccount(); onSessionForSync(s); }).catch(() => { accountBtn.title = "Sign-in is unavailable right now"; });
 
 // ---------- pools ----------
 let pools = store.get("pools", null) || { "My pool": heroes.map((h) => h.id) };
@@ -1110,7 +1192,56 @@ function renderDailyDone(daily) {
     el("div", { className: "daily-points", textContent: `${daily.points} points` }),
     el("p", { className: "hint", textContent: `Everyone gets the same 5 ${what} on ${dn} today, so compare with your friends. A new one starts at midnight. Today's ${otherModes.join(", ").replace(/, ([^,]*)$/, " and $1")} dailies are waiting too.` }),
     el("div", { className: "row" }, copy, msg)));
+  root.append(dailyLeaderboard(daily));
   if (daily.grades.filter((g) => g === "S" || g === "A").length >= 3) setTimeout(() => confetti(innerWidth / 2, innerHeight / 3, 200), 300);
+}
+
+// ---------- daily leaderboard ----------
+// Finished dailies are posted to the Supabase table daily_scores. Everyone signed in can read the board;
+// you can only write your own row. "My group" shows players who entered the same friend group code.
+let boardView = store.get("boardView", "group");
+function dailyLeaderboard(daily) {
+  const box = el("div", { className: "panel lb-board" });
+  const fill = async () => {
+    box.replaceChildren(el("h3", {}, "Today's ", el("span", { textContent: "board" })));
+    if (!authConfigured) return box.remove();
+    if (!session?.user) {
+      const b = el("button", { className: "primary", textContent: "Sign in to post your score" });
+      b.onclick = () => openAccount();
+      box.append(el("p", { className: "hint", textContent: "Sign in to see how your friends did on this daily and post your own score." }), b);
+      return;
+    }
+    const prof = store.get("profile", {});
+    const sb = await getClient();
+    const name = prof.name || "Player " + session.user.id.slice(0, 4).toUpperCase();
+    const mine = { user_id: session.user.id, daily_key: daily.key, points: daily.points, grades: daily.grades.join(""), name, grp: prof.group || null, updated_at: new Date().toISOString() };
+    const up = await sb.from("daily_scores").upsert(mine);
+    const tabs = el("div", { className: "role-tabs board-tabs" });
+    const views = prof.group ? [["group", `Group ${prof.group}`], ["all", "Everyone"]] : [["all", "Everyone"]];
+    if (!prof.group) boardView = "all";
+    for (const [v, label] of views) {
+      const b = el("button", { className: boardView === v ? "on" : "", textContent: label });
+      b.onclick = () => { boardView = v; store.set("boardView", v); sfx.click(); fill(); };
+      tabs.append(b);
+    }
+    let q = sb.from("daily_scores").select("user_id,name,points,grades").eq("daily_key", daily.key);
+    if (boardView === "group" && prof.group) q = q.eq("grp", prof.group);
+    const { data: rows, error } = await q.order("points", { ascending: false }).limit(50);
+    if (error || up.error) { box.append(el("p", { className: "hint", textContent: `The board isn't available: ${(error || up.error).message}` })); return; }
+    box.append(tabs);
+    if (!prof.name || !prof.group) {
+      const set = el("button", { className: "linkish", textContent: "Set your name and friend group" });
+      set.onclick = () => openAccount();
+      box.append(el("p", { className: "hint" }, `You're shown as "${name}". `, set));
+    }
+    box.append(el("ol", { className: "board-list" }, rows.map((r, i) => el("li", { className: r.user_id === session.user.id ? "me" : "", style: `--i:${i}` },
+      el("span", { className: "board-n", textContent: i + 1 }), el("b", { textContent: r.name }),
+      el("span", { className: "board-grades" }, [...(r.grades || "")].map((g) => el("i", { className: "grade " + g, textContent: g }))),
+      el("span", { className: "board-pts", textContent: r.points })))));
+    if (rows.length === 1) box.append(el("p", { className: "hint", textContent: boardView === "group" ? "You're the first in your group today. Share the code with friends!" : "You're the first today." }));
+  };
+  fill().catch((e) => box.append(el("p", { className: "hint", textContent: `The board isn't available: ${e.message || e}` })));
+  return box;
 }
 
 function goNext(kind) {
