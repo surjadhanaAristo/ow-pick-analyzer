@@ -1397,8 +1397,46 @@ document.querySelectorAll("#h-roles button").forEach((b) => (b.onclick = () => {
   browseRole = b.dataset.role; sfx.click(); renderBrowser();
 }));
 $("h-search").oninput = renderBrowser;
-document.querySelector('[data-tab="heroes"]').addEventListener("click", () => { renderCompare(); renderBrowser(); });
-$("rank").addEventListener("change", () => { if ($("tab-heroes").classList.contains("active")) { renderCompare(); renderBrowser(); } });
+document.querySelector('[data-tab="heroes"]').addEventListener("click", () => { renderCompare(); renderBrowser(); renderBestByMap(); });
+$("rank").addEventListener("change", () => { if ($("tab-heroes").classList.contains("active")) { renderCompare(); renderBrowser(); renderBestByMap(); } });
+
+// ---------- best heroes by map ----------
+// Map win rates are all-ranks only, so the selected rank shifts each hero by how they do at that rank vs overall.
+let mapRole = store.get("mapRole", "damage");
+function renderBestByMap() {
+  const box = $("h-maps");
+  const rank = $("rank").value;
+  const tier = data.stats.byTier[rank] || data.stats.byTier.All, all = data.stats.byTier.All;
+  document.querySelectorAll("#h-maproles button").forEach((b) => b.classList.toggle("on", b.dataset.role === mapRole));
+  $("h-maphint").textContent = rank === "All"
+    ? "Top 3 by win rate on each map (all ranks). Click a hero to open their page."
+    : `Map win rate, adjusted by how each hero does in ${rank} compared with all ranks. Click a hero to open their page.`;
+  box.innerHTML = "";
+  const MODE_ORDER = ["Control", "Escort", "Hybrid", "Push", "Flashpoint"];
+  const maps = [...data.maps].sort((a, b) => MODE_ORDER.indexOf(a.mode) - MODE_ORDER.indexOf(b.mode) || a.name.localeCompare(b.name));
+  const grid = el("div", { className: "bymap" });
+  maps.forEach((m, i) => {
+    const ms = data.stats.byMap[m.id] || {};
+    const top = byRole(mapRole).filter((h) => ms[h.id] && all[h.id])
+      .map((h) => {
+        const shift = rank === "All" || !tier[h.id] ? 0 : tier[h.id].win - all[h.id].win;
+        return { id: h.id, win: Math.round((ms[h.id].win + shift) * 10) / 10, raw: ms[h.id].win, shift };
+      })
+      .sort((a, b) => b.win - a.win).slice(0, 3);
+    const img = mapImages[m.id]?.[0];
+    grid.append(el("div", { className: "panel bymap-card", style: `--i:${Math.min(i, 20)}` },
+      img ? el("img", { className: "mt-img", src: sized(img), alt: "", referrerPolicy: "no-referrer", loading: "lazy", onerror() { this.remove(); } }) : null,
+      el("div", { className: "bm-head" }, el("b", { textContent: m.name }), el("span", { className: "tag", textContent: m.mode })),
+      el("div", { className: "bm-top" }, top.map((t, j) => {
+        const b = el("button", { className: "bm-hero", title: `${E.hero[t.id].name}: ${t.raw}% on ${m.name}${t.shift ? ` (${t.shift > 0 ? "+" : ""}${Math.round(t.shift * 10) / 10} in ${rank})` : ""}` },
+          el("span", { className: "bm-n", textContent: j + 1 }), portrait(t.id), el("span", { className: "bm-name", textContent: E.hero[t.id].name }), el("span", { className: t.win >= 50 ? "up" : "down", textContent: t.win + "%" }));
+        b.onclick = () => openHeroSheet(t.id);
+        return b;
+      }))));
+  });
+  box.append(grid);
+}
+document.querySelectorAll("#h-maproles button").forEach((b) => (b.onclick = () => { mapRole = b.dataset.role; store.set("mapRole", mapRole); sfx.click(); renderBestByMap(); }));
 
 // ---------- first-visit tour ----------
 const TOUR = [

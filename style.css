@@ -705,3 +705,18 @@ label[hidden] { display: none !important; }
 .pool-edit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 12px; }
 #r-body.calm [style*="--i"], #r-body.calm .panel { animation: none !important; }
 .sugg-head .sugg-add { margin-left: auto; padding: 6px 12px; font-size: 13px; min-height: 0; }
+/* best by map */
+#h-maproles + .hint { margin: 0; align-self: center; }
+.bymap { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.bymap-card { position: relative; overflow: hidden; padding: 12px; display: grid; gap: 10px; animation: cardIn 0.4s ease both; animation-delay: calc(var(--i) * 25ms); }
+.bymap-card .mt-img { opacity: 0.22; }
+.bymap-card:hover .mt-img { opacity: 0.32; transform: scale(1.04); }
+.bm-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bm-head b { font: 600 17px "Fredoka", sans-serif; }
+.bm-top { position: relative; display: grid; gap: 6px; }
+.bm-hero { display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 6px; border-radius: 12px; background: rgba(20, 12, 14, 0.55); text-align: left; min-height: 0; }
+.bm-hero .portrait { width: 34px; height: 34px; border-radius: 10px; }
+.bm-n { font: 700 13px "Fredoka", sans-serif; color: var(--accent); width: 12px; text-align: center; }
+.bm-name { flex: 1; font-weight: 700; }
+.bm-hero .up { color: var(--good); font-weight: 700; } .bm-hero .down { color: var(--bad); font-weight: 700; }
+@media (max-width: 760px) { .bymap { grid-template-columns: minmax(0, 1fr); } }
