@@ -1840,7 +1840,7 @@ $("rank").addEventListener("change", () => { if ($("tab-heroes").classList.conta
 
 // ---------- best heroes by map ----------
 // Map win rates are all-ranks only, so the selected rank shifts each hero by how they do at that rank vs overall.
-let mapRole = store.get("mapRole", "damage"), mapMode = "all";
+let mapRole = store.get("mapRole", "damage"), mapMode = "all", mapPoolOnly = store.get("mapPoolOnly", false);
 const openTips = new Set(); // "mapId|heroId" rows whose tips are expanded
 function renderBestByMap() {
   const box = $("h-maps");
@@ -1851,13 +1851,26 @@ function renderBestByMap() {
     ? "Top 3 by win rate on each map (all ranks). Tap a hero for how to play them on that map, or their portrait for their page."
     : `Map win rate, adjusted by how each hero does in ${rank} compared with all ranks. Tap a hero for map tips, or their portrait for their page.`;
   document.querySelectorAll("#h-mapmodes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mapMode));
+  document.querySelectorAll("#h-mappool button").forEach((b) => b.classList.toggle("on", (b.dataset.pool === "mine") === mapPoolOnly));
+  const poolIds = pools[activePool] || [];
+  const roleHeroes = byRole(mapRole).filter((h) => !mapPoolOnly || poolIds.includes(h.id));
+  $("h-mappool").querySelector('[data-pool="mine"]').textContent = `Only "${activePool}"`;
+  if (mapPoolOnly && !roleHeroes.length) {
+    box.innerHTML = "";
+    const go = el("button", { className: "primary", textContent: "Open My pools" });
+    go.onclick = () => document.querySelector('nav [data-tab="pools"]').click();
+    box.append(el("div", { className: "panel empty-report" }, el("h3", { textContent: `No ${ROLE_LABEL[mapRole].toLowerCase()} heroes in "${activePool}"` }),
+      el("p", { className: "hint", textContent: "Add some to your pool, or switch back to All heroes." }), el("div", { className: "row" }, go)));
+    return;
+  }
+  if (mapPoolOnly) $("h-maphint").textContent = `Your best ${ROLE_LABEL[mapRole].toLowerCase()} heroes from "${activePool}" on each map, so you know who to play. ` + $("h-maphint").textContent.replace(/^Top 3 by win rate on each map \(all ranks\)\. /, "");
   box.innerHTML = "";
   const MODE_ORDER = ["Control", "Escort", "Hybrid", "Push", "Flashpoint"];
   const maps = data.maps.filter((m) => mapMode === "all" || m.mode === mapMode).sort((a, b) => MODE_ORDER.indexOf(a.mode) - MODE_ORDER.indexOf(b.mode) || a.name.localeCompare(b.name));
   const grid = el("div", { className: "bymap" });
   maps.forEach((m, i) => {
     const ms = data.stats.byMap[m.id] || {};
-    const top = byRole(mapRole).filter((h) => ms[h.id] && all[h.id])
+    const top = roleHeroes.filter((h) => ms[h.id] && all[h.id])
       .map((h) => {
         const shift = rank === "All" || !tier[h.id] ? 0 : tier[h.id].win - all[h.id].win;
         return { id: h.id, win: Math.round((ms[h.id].win + shift) * 10) / 10, raw: ms[h.id].win, shift };
@@ -1895,6 +1908,7 @@ function renderBestByMap() {
 }
 document.querySelectorAll("#h-maproles button").forEach((b) => (b.onclick = () => { mapRole = b.dataset.role; store.set("mapRole", mapRole); sfx.click(); renderBestByMap(); }));
 document.querySelectorAll("#h-mapmodes button").forEach((b) => (b.onclick = () => { mapMode = b.dataset.mode; sfx.click(); renderBestByMap(); }));
+document.querySelectorAll("#h-mappool button").forEach((b) => (b.onclick = () => { mapPoolOnly = b.dataset.pool === "mine"; store.set("mapPoolOnly", mapPoolOnly); sfx.click(); renderBestByMap(); }));
 document.querySelector('[data-tab="maps"]').addEventListener("click", renderBestByMap);
 $("rank").addEventListener("change", () => { if (isActive("maps")) renderBestByMap(); });
 
