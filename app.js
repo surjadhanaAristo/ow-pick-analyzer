@@ -522,10 +522,18 @@ const SURVIVES = (g) => "SAB".includes(g);
 const game = Object.assign({ score: 0, streak: 0, best: 0, rounds: 0, key: "" }, store.get("game", {}));
 let roundHistory = store.get("history", []);
 $("g-role").value = store.get("gRole", "damage");
-$("g-mode").value = ["endless", "timed", "bans", "infinite"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
+$("g-mode").value = ["endless", "timed", "bans", "infinite", "skins"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
+$("d-mode").value = ["picks", "bans", "timed", "skins"].includes(store.get("dMode")) ? store.get("dMode") : "picks";
 $("g-diff").value = store.get("gDiff", "normal");
 $("d-role").value = store.get("dRole", "damage"); $("d-diff").value = store.get("dDiff", "hard");
-const runKey = () => { const m = $("g-mode").value; return [m, $("g-role").value, m === "infinite" ? $("g-diff").value : activePool, $("rank").value].join("|"); };
+const usesDiff = (m) => m === "infinite" || m === "skins";
+const runKey = () => { const m = $("g-mode").value; return [m, m === "skins" ? "" : $("g-role").value, usesDiff(m) ? $("g-diff").value : activePool, m === "skins" ? "" : $("rank").value].join("|"); };
+// Difficulty labels depend on the mode: hero choices for picks, crop size for Skins.
+const DIFF_LABELS = { picks: { easy: "Easy (4)", normal: "Normal (8)", hard: "Hard (all)" }, skins: { easy: "Easy (big crop)", normal: "Medium crop", hard: "Hard (tiny crop)" } };
+const DAILY_DIFF_LABELS = { picks: { easy: "Easy (4 choices)", normal: "Normal (8 choices)", hard: "Hard (every hero)" }, skins: DIFF_LABELS.skins };
+function labelDiff(sel, labels) { for (const o of sel.options) if (o.textContent !== labels[o.value]) o.textContent = labels[o.value]; }
+const SKIN_DNAME = { easy: "Easy", normal: "Medium", hard: "Hard" };
+const DAILY_MODE_NAME = { picks: "Picks", bans: "Ban phase", timed: "Timed", skins: "Skins" };
 function resetRun() {
   Object.assign(game, { score: 0, streak: 0, rounds: 0, key: runKey(), over: false, runBest: 0, saved: null, log: [] });
   renderBoard();
@@ -539,8 +547,10 @@ function seeded(str) {
   return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+// Each daily mode is its own puzzle. Ban phase and Skins don't depend on your role.
 function dailyState() {
-  const key = `${todayKey()}|${$("d-role").value}|${$("d-diff").value}`;
+  const dm = $("d-mode").value;
+  const key = `${todayKey()}|${dm}|${dm === "bans" || dm === "skins" ? "any" : $("d-role").value}|${$("d-diff").value}`;
   const all = store.get("dailies", {});
   const d = all[key] || { key, grades: [], points: 0 };
   return d;
@@ -666,10 +676,9 @@ function runReview(log) {
   return wrap;
 }
 
-let timer = null;
-function stopTimer() { if (timer) { cancelAnimationFrame(timer.raf); timer = null; } }
-// Each game area keeps its own state so the Challenge and Daily tabs never interfere.
-const AREAS = { challenge: { root: "g-round", state: "idle" }, daily: { root: "d-round", state: "idle" } };
+// Each game area keeps its own state (and timer) so the Challenge and Daily tabs never interfere.
+const AREAS = { challenge: { root: "g-round", state: "idle", timer: null }, daily: { root: "d-round", state: "idle", timer: null } };
+function stopTimer(kind) { const a = AREAS[kind]; if (a.timer) { cancelAnimationFrame(a.timer.raf); a.timer = null; } }
 const isActive = (tab) => $("tab-" + tab).classList.contains("active");
 
 // Ban phase scores a hero as if they were on the enemy side, so reword "enemy" lines to be about your team.
@@ -684,6 +693,7 @@ function paintPoolNote(mode = $("g-mode").value) {
   const note = $("g-poolnote");
   note.innerHTML = "";
   if (mode === "bans") { note.append("Bans can be any hero not on your team."); return; }
+  if (mode === "skins") { note.append("Guess the hero from a cropped skin. Harder difficulties show a smaller piece."); return; }
   if (mode === "infinite") {
     const b = infiniteBest()[`${$("g-diff").value}|${$("g-role").value}`];
     note.append("Every hero, 4/8/all choices by difficulty. The run ends at your first pick below ", el("b", { textContent: "B" }), ".",
@@ -739,19 +749,27 @@ function emptyPoolMessage(root, role, n) {
 function newRound(kind = "challenge", quiet = false) {
   const isDaily = kind === "daily";
   const area = AREAS[kind];
-  if (!isDaily) stopTimer();
+  stopTimer(kind);
   const role = isDaily ? $("d-role").value : $("g-role").value;
   const diffKey = isDaily ? $("d-diff").value : $("g-diff").value;
+  const dmode = isDaily ? $("d-mode").value : null;
+  // `mode` is what history shows ("daily" for every daily); `play` is how the round plays.
   const mode = isDaily ? "daily" : $("g-mode").value;
-  if (isDaily) { store.set("dRole", role); store.set("dDiff", diffKey); }
-  else {
+  const play = isDaily ? (dmode === "picks" ? "endless" : dmode) : mode;
+  if (isDaily) {
+    store.set("dRole", role); store.set("dDiff", diffKey); store.set("dMode", dmode);
+    $("d-role").closest("label").hidden = play === "bans" || play === "skins";
+    labelDiff($("d-diff"), DAILY_DIFF_LABELS[play === "skins" ? "skins" : "picks"]);
+  } else {
     store.set("gRole", role); store.set("gMode", mode); store.set("gDiff", diffKey);
     if (game.key !== runKey() || game.over) resetRun();
-    // Bans don't depend on your role or pool, so hide those controls. Only Infinite has a difficulty.
-    $("g-role").closest("label").hidden = mode === "bans";
-    $("g-diff").closest("label").hidden = mode !== "infinite";
+    // Bans and Skins don't depend on your role. Only Infinite and Skins have a difficulty.
+    $("g-role").closest("label").hidden = mode === "bans" || mode === "skins";
+    $("g-diff").closest("label").hidden = !usesDiff(mode);
+    labelDiff($("g-diff"), DIFF_LABELS[mode === "skins" ? "skins" : "picks"]);
     paintPoolNote(mode);
   }
+  if (play === "skins") return newSkinRound(kind, { quiet, diffKey });
   const infinite = mode === "infinite";
   const diff = isDaily || infinite ? DIFF[diffKey] : POOL_DIFF;
   const root = $(area.root);
@@ -788,7 +806,7 @@ function newRound(kind = "challenge", quiet = false) {
       return h.id;
     };
   };
-  const bans = mode === "bans";
+  const bans = play === "bans";
   const youIndex = bans ? -1 : ROLE_SLOTS.indexOf(role);
   const drawAlly = drawTeam(usePoolFor(mode, daily) ? new Set(poolIds) : new Set());
   const allies = ROLE_SLOTS.map((r, i) => (i === youIndex ? null : drawAlly(r)));
@@ -815,7 +833,7 @@ function newRound(kind = "challenge", quiet = false) {
     ? el("div", { className: "mini", style: `--i:${i}` }, portrait(id), E.hero[id].name)
     : el("div", { className: "mini you", style: `--i:${i}` }, el("div", { className: "portrait", textContent: "?" }), "You")));
   const tags = el("div", { className: "tags" },
-    daily ? el("span", { className: "tag daily", textContent: `Daily · round ${daily.grades.length + 1} of ${DAILY_ROUNDS}` }) : null,
+    daily ? el("span", { className: "tag daily", textContent: `Daily ${DAILY_MODE_NAME[dmode].toLowerCase()} · round ${daily.grades.length + 1} of ${DAILY_ROUNDS}` }) : null,
     daily || infinite ? el("span", { className: "tag", textContent: (infinite ? "Infinite · " : "") + DNAME[diffKey] }) : null,
     el("span", { className: "tag", textContent: m.mode }),
     side ? el("span", { className: "tag " + side, textContent: side === "attack" ? "Attacking" : "Defending" }) : null,
@@ -837,7 +855,7 @@ function newRound(kind = "challenge", quiet = false) {
     : el("div", { className: "pick-title" }, "Pick your ", el("span", { textContent: ROLE_LABEL[role].toLowerCase() }),
     choices.length < totalRole ? el("small", { textContent: `${choices.length} of ${totalRole} ${ROLE_LABEL[role].toLowerCase()} heroes this round, picked at random. The best one is always included.` }) : null);
   root.append(title);
-  const round = { kind, ctx, role, choices, diff, mode, daily, rankChoices, bans };
+  const round = { kind, ctx, role, choices, diff, mode, play, daily, rankChoices, bans };
   const grid = el("div", { className: "choices" });
   choices.forEach((id, i) => {
     const b = el("button", { className: "choice", style: `--i:${i}` }, portrait(id), E.hero[id].name);
@@ -845,7 +863,7 @@ function newRound(kind = "challenge", quiet = false) {
     b.onclick = () => reveal(id, round, grid);
     grid.append(b);
   });
-  if (mode === "timed") {
+  if (play === "timed") {
     const bar = el("div", { className: "timer" }, el("i"), el("span", { textContent: TIME_LIMIT + "s" }));
     root.append(bar);
     const t0 = performance.now();
@@ -857,10 +875,10 @@ function newRound(kind = "challenge", quiet = false) {
       bar.lastChild.textContent = Math.ceil(left) + "s";
       bar.classList.toggle("low", left <= 5);
       if (Math.ceil(left) < lastTick && left <= 5 && left > 0) { lastTick = Math.ceil(left); sfx.click(); }
-      if (left <= 0) { timer = null; reveal(null, round, grid); return; }
-      timer.raf = requestAnimationFrame(tick);
+      if (left <= 0) { area.timer = null; reveal(null, round, grid); return; }
+      area.timer.raf = requestAnimationFrame(tick);
     };
-    timer = { raf: requestAnimationFrame(tick) };
+    area.timer = { raf: requestAnimationFrame(tick) };
   }
   root.append(grid);
   area.state = "picking";
@@ -871,7 +889,7 @@ function reveal(id, round, grid) {
   const area = AREAS[round.kind];
   if (area.state !== "picking") return; // ignore repeat clicks / key presses
   area.state = "revealed";
-  if (round.kind === "challenge") stopTimer();
+  stopTimer(round.kind);
   const { ctx, role, choices, diff, mode, daily } = round;
   const root = $(area.root);
   grid.querySelectorAll("button").forEach((b) => { b.disabled = true; b.blur(); });
@@ -879,7 +897,7 @@ function reveal(id, round, grid) {
   const best = ranked[0];
   const mine = id ? ranked.find((r) => r.heroId === id) : null;
   const grade = mine ? E.gradeRanked(ranked, id) : "F";
-  const speedBonus = mode === "timed" && mine ? Math.round((round.timeLeft / TIME_LIMIT) * 30 * (POINTS[grade] / 100)) : 0;
+  const speedBonus = round.play === "timed" && mine ? Math.round((round.timeLeft / TIME_LIMIT) * 30 * (POINTS[grade] / 100)) : 0;
   const pts = Math.round(POINTS[grade] * diff.mult) + speedBonus;
   const prevStreak = game.streak, prevBest = game.best;
   if (daily) { daily.grades.push(grade); daily.points += pts; saveDaily(daily); renderDailyBoard(daily); }
@@ -942,20 +960,23 @@ function renderDailyDone(daily) {
   AREAS.daily.state = "idle";
   const root = $("d-round");
   root.innerHTML = "";
-  const [date, role, dk = "normal"] = daily.key.split("|");
-  const share = `OW Pick Analyzer daily ${date} (${ROLE_LABEL[role]}, ${DNAME[dk]}): ${daily.grades.join(" ")} · ${daily.points} pts`;
+  const [date, dm, role, dk = "normal"] = daily.key.split("|");
+  const anyRole = role === "any";
+  const dn = (dm === "skins" ? SKIN_DNAME : DNAME)[dk];
+  const share = `OW Pick Analyzer daily ${DAILY_MODE_NAME[dm].toLowerCase()} ${date} (${anyRole ? "" : ROLE_LABEL[role] + ", "}${dn}): ${daily.grades.join(" ")} · ${daily.points} pts`;
   const copy = el("button", { className: "primary", textContent: "Copy my result" });
   const msg = el("span", { className: "hint" });
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(share); msg.textContent = "Copied! Paste it to your friends."; sfx.select(); }
     catch { msg.textContent = share; }
   };
-  const others = ["tank", "damage", "support"].filter((r) => r !== role);
+  const otherModes = Object.keys(DAILY_MODE_NAME).filter((m) => m !== dm).map((m) => DAILY_MODE_NAME[m].toLowerCase());
+  const what = dm === "skins" ? "skins" : dm === "bans" ? "ban phases" : `${ROLE_LABEL[role].toLowerCase()} scenarios`;
   root.append(el("div", { className: "panel daily-done" },
-    el("h2", { textContent: "Daily challenge complete" }),
+    el("h2", { textContent: `Daily ${DAILY_MODE_NAME[dm].toLowerCase()} complete` }),
     el("div", { className: "daily-grades" }, daily.grades.map((g, i) => el("div", { className: "grade " + g, style: `--i:${i}`, textContent: g }))),
     el("div", { className: "daily-points", textContent: `${daily.points} points` }),
-    el("p", { className: "hint", textContent: `Everyone gets the same 5 ${ROLE_LABEL[role].toLowerCase()} scenarios on ${DNAME[dk]} today, so compare with your friends. A new one starts at midnight. You can also try today's ${others.map((r) => ROLE_LABEL[r].toLowerCase()).join(" or ")} daily.` }),
+    el("p", { className: "hint", textContent: `Everyone gets the same 5 ${what} on ${dn} today, so compare with your friends. A new one starts at midnight. Today's ${otherModes.join(", ").replace(/, ([^,]*)$/, " and $1")} dailies are waiting too.` }),
     el("div", { className: "row" }, copy, msg)));
   if (daily.grades.filter((g) => g === "S" || g === "A").length >= 3) setTimeout(() => confetti(innerWidth / 2, innerHeight / 3, 200), 300);
 }
@@ -975,7 +996,7 @@ $("g-restart").onclick = () => {
   if (log.length) openModal(runReview(log), "review-sheet");
 };
 for (const id of ["g-mode", "g-role", "g-diff"]) $(id).addEventListener("change", () => newRound("challenge"));
-for (const id of ["d-role", "d-diff"]) $(id).addEventListener("change", () => newRound("daily"));
+for (const id of ["d-mode", "d-role", "d-diff"]) $(id).addEventListener("change", () => newRound("daily"));
 $("rank").addEventListener("change", () => { if (game.key !== runKey()) newRound("challenge", true); });
 // Space (or Enter) starts the next round once a pick is revealed.
 addEventListener("keydown", (e) => {
@@ -984,6 +1005,7 @@ addEventListener("keydown", (e) => {
   if (e.target.matches?.("input, select, textarea")) return;
   const st = AREAS[kind].state;
   if ((e.code === "Space" || e.key === "Enter") && (st === "revealed" || st === "over")) { e.preventDefault(); goNext(kind); }
+  else if (st === "picking" && /^[1-4]$/.test(e.key) && $(AREAS[kind].root).querySelector(".skin-choices")) { $(AREAS[kind].root).querySelectorAll(".skin-choices button")[+e.key - 1]?.click(); }
   else if (e.code === "Space" && st === "picking") e.preventDefault(); // never re-trigger a focused hero
 });
 document.querySelector('[data-tab="challenge"]').addEventListener("click", () => {
@@ -993,99 +1015,111 @@ document.querySelector('[data-tab="challenge"]').addEventListener("click", () =>
 });
 document.querySelector('[data-tab="daily"]').addEventListener("click", () => { if (AREAS.daily.state === "idle" && !$("d-round").children.length) newRound("daily", true); setBackdrop($("d-round").dataset.map || mapSelect.value); });
 document.querySelector('[data-tab="custom"]').addEventListener("click", () => { lastMap = null; renderCustom(); });
-// Timed rounds only run while the Challenge tab is open.
-document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab !== "challenge" && timer && AREAS.challenge.state === "picking") newRound("challenge", true); }));
+// Timed rounds only run while their tab is open (a daily round comes back the same, with a fresh clock).
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
+  for (const kind of ["challenge", "daily"]) if (b.dataset.tab !== kind && AREAS[kind].timer && AREAS[kind].state === "picking") newRound(kind, true);
+}));
 
-// ---------- skin guessing game (skin list and images from the Overwatch Wiki) ----------
-const skinGame = Object.assign({ score: 0, streak: 0, best: 0, correct: 0, played: 0 }, store.get("skinGame", {}));
-let skinData = null, skinRound = null;
+// ---------- Skins mode (Challenge and Daily): guess the hero from a cropped skin image ----------
+// Skin list and images come from the Overwatch Wiki (scripts/fetch_skins.py). Easy/Medium/Hard show a
+// large/medium/tiny random piece of the image; the whole skin is revealed after you answer.
+const CROP = { easy: { scale: 1.8, width: 700, mult: 1 }, normal: { scale: 3.1, width: 1000, mult: 1.5 }, hard: { scale: 5.8, width: 1400, mult: 2 } };
+let skinData = null;
 const badSkins = new Set();
-$("s-role").value = store.get("sRole", "all");
-function renderSkinBoard(changed = []) {
-  const vals = { score: skinGame.score, streak: skinGame.streak, best: skinGame.best, played: skinGame.correct };
-  for (const [k, v] of Object.entries(vals)) {
-    const n = $("s-" + k);
-    if (changed.includes(k)) { countUp(n, v, { prefix: false, duration: 500 }); n.classList.remove("bump"); void n.offsetWidth; n.classList.add("bump"); }
-    else n.textContent = v;
-  }
-  $("s-played").nextElementSibling.textContent = `Correct of ${skinGame.played}`;
-  $("s-streak-box").classList.toggle("on-fire", skinGame.streak >= 3);
-  store.set("skinGame", skinGame);
-}
 async function loadSkins() {
-  if (skinData) return skinData;
-  const res = await fetch("data/skins.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  skinData = res;
-  if (res) $("s-credit").replaceChildren("Skin list and images from the ", el("a", { href: res.source, target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), ". Skin art © Blizzard Entertainment.");
-  return res;
+  if (!skinData) skinData = fetch("data/skins.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return skinData;
 }
-async function newSkinRound(quiet = false) {
-  const root = $("s-round");
+const skinCredit = (sd) => el("p", { className: "credit" }, "Skin list and images from the ", el("a", { href: sd.source, target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), ". Skin art © Blizzard Entertainment.");
+async function newSkinRound(kind, { quiet = false, diffKey = "normal" } = {}) {
+  const area = AREAS[kind], root = $(area.root), isDaily = kind === "daily";
+  const token = (area.token = Math.random());
+  area.state = "loading";
   const sd = await loadSkins();
-  if (!sd) { root.replaceChildren(el("div", { className: "panel empty-report" }, el("h3", { textContent: "Couldn't load the skin list" }), el("p", { className: "hint", textContent: "Check your connection and open this tab again." }))); return; }
-  const role = $("s-role").value;
-  const pool = heroes.filter((h) => sd.heroes[h.id]?.length && (role === "all" || h.role === role));
-  const hero = pick(pool);
-  const skins = sd.heroes[hero.id].filter((x) => !badSkins.has(x.img));
-  if (!skins.length) return newSkinRound(quiet);
-  const skin = pick(skins);
-  // Three decoys from the same role (falls back to any hero if a role is short).
-  const same = shuffle(pool.filter((h) => h.id !== hero.id && h.role === hero.role));
-  const decoys = [...same, ...shuffle(heroes.filter((h) => h.id !== hero.id && h.role !== hero.role))].slice(0, 3);
-  const options = shuffle([hero, ...decoys]);
-  skinRound = { hero: hero.id, skin, state: "picking" };
-  const img = el("img", { className: "skin-img", alt: "A hero skin", referrerPolicy: "no-referrer", src: skin.img });
-  img.onerror = () => { badSkins.add(skin.img); if (skinRound?.skin === skin && skinRound.state === "picking") newSkinRound(true); };
+  if (area.token !== token) return;
+  root.innerHTML = "";
+  delete root.dataset.map;
+  if (!sd) { area.state = "idle"; root.append(el("div", { className: "panel empty-report" }, el("h3", { textContent: "Couldn't load the skin list" }), el("p", { className: "hint", textContent: "Check your connection and try again." }))); return; }
+  let rand = Math.random, daily = null;
+  if (isDaily) {
+    daily = dailyState();
+    renderDailyBoard(daily);
+    if (daily.grades.length >= DAILY_ROUNDS) return renderDailyDone(daily);
+    rand = seeded(`${daily.key}|${daily.grades.length}`);
+  }
+  const rpick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const rshuffle = (arr) => arr.map((x) => [rand(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const pool = heroes.filter((h) => sd.heroes[h.id]?.length);
+  let hero, skin;
+  for (let tries = 0; tries < 20 && !skin; tries++) {
+    hero = rpick(pool);
+    const ok = sd.heroes[hero.id].filter((x) => !badSkins.has(x.img));
+    if (ok.length) skin = rpick(ok);
+  }
+  // Three decoys from the same role, so the portrait colors alone don't give it away.
+  const decoys = rshuffle(pool.filter((h) => h.id !== hero.id && h.role === hero.role)).slice(0, 3);
+  const options = rshuffle([hero, ...decoys]);
+  const crop = CROP[diffKey] || CROP.normal;
+  const ox = 30 + rand() * 40, oy = 18 + rand() * 52; // stay near the middle, where the hero usually stands
+  const round = { kind, skins: true, hero: hero.id, skin, daily, diffKey, crop };
+  const img = el("img", { className: "skin-img", alt: "A hero skin, cropped", referrerPolicy: "no-referrer", src: skin.img.replace(/scale-to-width-down\/\d+/, "scale-to-width-down/" + crop.width) });
+  const zoom = el("div", { className: "skin-zoom", style: `transform-origin:${ox}% ${oy}%;transform:scale(${crop.scale})` }, img);
+  img.onerror = () => { badSkins.add(skin.img); if (area.token === token && area.state === "picking") newSkinRound(kind, { quiet: true, diffKey }); };
   img.onload = () => img.classList.add("in");
-  const frame = el("div", { className: "panel skin-frame" }, el("div", { className: "skin-glow" }), img, el("div", { className: "skin-caption", textContent: "Whose skin is this?" }));
+  const frame = el("div", { className: "panel skin-frame" }, el("div", { className: "skin-glow" }), zoom,
+    el("div", { className: "skin-caption", textContent: "Whose skin is this?" }));
   const grid = el("div", { className: "choices skin-choices" });
   options.forEach((h, i) => {
     const b = el("button", { className: "choice", style: `--i:${i}` }, el("span", { className: "key-num", textContent: i + 1 }), portrait(h.id), h.name);
     b.dataset.id = h.id;
-    b.onclick = () => answerSkin(h.id, grid, frame);
+    b.onclick = () => answerSkin(h.id, round, { grid, frame, zoom });
     grid.append(b);
   });
-  root.replaceChildren(el("div", { className: "skin-stage" }, frame, el("div", { className: "skin-side" }, grid, el("div", { className: "skin-result", id: "s-result" }))));
+  const tags = el("div", { className: "tags skin-tags" },
+    daily ? el("span", { className: "tag daily", textContent: `Daily skins · round ${daily.grades.length + 1} of ${DAILY_ROUNDS}` }) : null,
+    el("span", { className: "tag", textContent: `${SKIN_DNAME[diffKey]} crop` }));
+  root.append(el("div", { className: "skin-stage" }, frame, el("div", { className: "skin-side" }, tags, grid, el("div", { className: "skin-result" }))), skinCredit(sd));
+  area.state = "picking";
   if (!quiet) sfx.open();
 }
-function answerSkin(id, grid, frame) {
-  if (!skinRound || skinRound.state !== "picking") return;
-  skinRound.state = "revealed";
-  const right = id === skinRound.hero;
-  const h = E.hero[skinRound.hero];
+function answerSkin(id, round, { grid, frame, zoom }) {
+  const area = AREAS[round.kind];
+  if (area.state !== "picking") return;
+  area.state = "revealed";
+  const { daily } = round;
+  const right = id === round.hero;
+  const h = E.hero[round.hero];
   grid.classList.add("locked");
   grid.querySelectorAll("button").forEach((b) => { b.disabled = true; b.blur(); });
   const picked = grid.querySelector(`[data-id="${id}"]`);
   picked.classList.add("picked");
-  grid.querySelector(`[data-id="${skinRound.hero}"]`).classList.add("best");
-  skinGame.played++;
-  let pts = 0;
-  if (right) { skinGame.streak++; skinGame.correct++; pts = 100 + Math.min(skinGame.streak - 1, 10) * 10; skinGame.score += pts; }
-  else skinGame.streak = 0;
-  const newBest = skinGame.streak > skinGame.best;
-  skinGame.best = Math.max(skinGame.best, skinGame.streak);
-  frame.querySelector(".skin-caption").replaceChildren(el("b", { textContent: h.name }), ` · ${skinRound.skin.n}${/skin$/i.test(skinRound.skin.n) ? "" : " skin"}`);
+  grid.querySelector(`[data-id="${round.hero}"]`).classList.add("best");
+  zoom.classList.add("reveal"); zoom.style.transform = "scale(1)"; // show the whole skin
+  const grade = right ? "S" : "F";
+  const pts = right ? Math.round(100 * round.crop.mult) : 0;
+  const prevStreak = game.streak;
+  if (daily) { daily.grades.push(grade); daily.points += pts; saveDaily(daily); renderDailyBoard(daily); }
+  else {
+    game.rounds++; game.score += pts;
+    game.streak = right ? game.streak + 1 : 0;
+    game.best = Math.max(game.best, game.streak);
+    game.runBest = Math.max(game.runBest || 0, game.streak);
+  }
+  frame.querySelector(".skin-caption").replaceChildren(el("b", { textContent: h.name }), ` · ${round.skin.n}${/skin$/i.test(round.skin.n) ? "" : " skin"}`);
   frame.classList.add(right ? "right" : "wrong");
-  const next = el("button", { className: "primary next-btn", textContent: "Next skin" });
-  next.onclick = () => { sfx.click(); newSkinRound(); };
-  $("s-result").replaceChildren(el("div", { className: "panel verdict" + (right ? "" : " shake") },
-    el("div", { className: "grade " + (right ? "S" : "F"), textContent: right ? "✓" : "✗" }),
+  const dailyDone = daily && daily.grades.length >= DAILY_ROUNDS;
+  const next = el("button", { className: "primary next-btn", textContent: dailyDone ? "See daily results" : "Next skin" });
+  next.onclick = () => goNext(round.kind);
+  $(area.root).querySelector(".skin-result").replaceChildren(el("div", { className: "panel verdict" + (right ? "" : " shake") },
+    el("div", { className: "grade " + grade, textContent: right ? "✓" : "✗" }),
     el("div", {}, el("div", { className: "title", textContent: right ? `Yes, it's ${h.name}! +${pts}` : `It was ${h.name}` }),
-      el("div", { className: "hint", textContent: right ? (skinGame.streak >= 3 ? `${skinGame.streak} in a row!` : "Nice eye.") : `You picked ${E.hero[id].name}. Streak reset.` })),
+      el("div", { className: "hint", textContent: right ? (!daily && game.streak >= 3 ? `${game.streak} in a row!` : "Nice eye.") : `You picked ${E.hero[id].name}.${daily ? "" : " Streak reset."}` })),
     el("div", { className: "next-wrap" }, next, el("div", { className: "kbd-hint", textContent: "or press Space" }))));
-  sfx.grade(right ? "S" : "F");
+  sfx.grade(grade);
   if (right) floatText(picked, `+${pts}`);
-  if (right && skinGame.streak >= 5 && skinGame.streak % 5 === 0) { const r = frame.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top + 60, 160); }
-  renderSkinBoard(right ? ["score", "streak", "played", ...(newBest ? ["best"] : [])] : ["streak"]);
+  if (!daily) renderBoard(right ? ["score", "rounds", "streak", "best"] : ["rounds", "streak"]);
+  if (!daily && right && game.streak >= 5 && game.streak % 5 === 0 && game.streak > prevStreak) { const r = frame.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top + 60, 160); }
 }
-$("s-role").addEventListener("change", () => { store.set("sRole", $("s-role").value); newSkinRound(); });
-document.querySelector('[data-tab="skins"]').addEventListener("click", () => { renderSkinBoard(); if (!skinRound) newSkinRound(true); });
-addEventListener("keydown", (e) => {
-  if (!isActive("skins") || !skinRound || document.querySelector(".modal") || e.target.matches?.("input, select, textarea")) return;
-  if (skinRound.state === "picking" && /^[1-4]$/.test(e.key)) { const b = $("s-round").querySelectorAll(".skin-choices button")[+e.key - 1]; b?.click(); }
-  else if ((e.code === "Space" || e.key === "Enter") && skinRound.state === "revealed") { e.preventDefault(); sfx.click(); newSkinRound(); }
-  else if (e.code === "Space") e.preventDefault();
-});
 
 // ---------- swap advisor (custom mode) ----------
 function renderSwap(ctx, role, ranked, mine) {

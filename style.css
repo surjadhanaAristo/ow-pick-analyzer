@@ -742,3 +742,8 @@ label[hidden] { display: none !important; }
 .pool-icon.add:hover .portrait { transform: scale(1.06); }
 .sugg-head .pool-icon.add::after { top: -2px; right: -2px; }
 @media (hover: none) { .pool-icon.remove::after { opacity: 0.85; transform: scale(0.85); } }
+/* skins mode (challenge + daily): cropped image that zooms out on reveal */
+.skin-zoom { position: absolute; inset: 0; display: grid; place-items: center; transition: transform 0.9s cubic-bezier(.2, .8, .2, 1); will-change: transform; }
+.skin-zoom .skin-img { width: 92%; height: 92%; }
+.skin-tags { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .skin-zoom { transition: none; } }
