@@ -1231,6 +1231,29 @@ async function loadSkins() {
   return skinData;
 }
 const skinCredit = (sd) => el("p", { className: "credit" }, "Skin list and images from the ", el("a", { href: sd.source, target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), ". Skin art © Blizzard Entertainment.");
+// Picks the hero, one of their skins, and three decoys from the same role (so portrait colors don't give it away).
+function drawSkin(sd, rand) {
+  const rpick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const rshuffle = (arr) => arr.map((x) => [rand(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const pool = heroes.filter((h) => sd.heroes[h.id]?.length);
+  let hero, skin;
+  for (let tries = 0; tries < 20 && !skin; tries++) {
+    hero = rpick(pool);
+    const ok = sd.heroes[hero.id].filter((x) => !badSkins.has(x.img));
+    if (ok.length) skin = rpick(ok);
+  }
+  const decoys = rshuffle(pool.filter((h) => h.id !== hero.id && h.role === hero.role)).slice(0, 3);
+  return { hero, skin, options: rshuffle([hero, ...decoys]) };
+}
+const skinSrc = (skin, crop) => skin.img.replace(/scale-to-width-down\/\d+/, "scale-to-width-down/" + crop.width);
+const preloaded = new Map();
+function preloadSkin(skin, crop) {
+  const src = skinSrc(skin, crop);
+  if (preloaded.has(src)) return;
+  const img = new Image(); img.crossOrigin = "anonymous"; img.referrerPolicy = "no-referrer"; img.src = src; // same mode as the canvas, so the cached copy is reused
+  preloaded.set(src, img);
+  if (preloaded.size > 12) preloaded.delete(preloaded.keys().next().value);
+}
 async function newSkinRound(kind, { quiet = false, diffKey = "normal" } = {}) {
   const area = AREAS[kind], root = $(area.root), isDaily = kind === "daily";
   const token = (area.token = Math.random());
@@ -1247,22 +1270,17 @@ async function newSkinRound(kind, { quiet = false, diffKey = "normal" } = {}) {
     if (daily.grades.length >= DAILY_ROUNDS) return renderDailyDone(daily);
     rand = seeded(`${daily.key}|${daily.grades.length}`);
   }
-  const rpick = (arr) => arr[Math.floor(rand() * arr.length)];
-  const rshuffle = (arr) => arr.map((x) => [rand(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-  const pool = heroes.filter((h) => sd.heroes[h.id]?.length);
-  let hero, skin;
-  for (let tries = 0; tries < 20 && !skin; tries++) {
-    hero = rpick(pool);
-    const ok = sd.heroes[hero.id].filter((x) => !badSkins.has(x.img));
-    if (ok.length) skin = rpick(ok);
-  }
-  // Three decoys from the same role, so the portrait colors alone don't give it away.
-  const decoys = rshuffle(pool.filter((h) => h.id !== hero.id && h.role === hero.role)).slice(0, 3);
-  const options = rshuffle([hero, ...decoys]);
+  // Challenge rounds use the skin that was preloaded during the last round, when there is one.
+  const next = !isDaily && area.nextSkin?.diffKey === diffKey && !badSkins.has(area.nextSkin.skin.img) ? area.nextSkin : null;
+  area.nextSkin = null;
+  const { hero, skin, options } = next || drawSkin(sd, rand);
   const crop = CROP[diffKey] || CROP.normal;
   const round = { kind, skins: true, hero: hero.id, skin, daily, diffKey, crop };
+  // Start downloading the next skin now, so the next round doesn't open on an empty frame.
+  if (isDaily) { if (daily.grades.length + 1 < DAILY_ROUNDS) preloadSkin(drawSkin(sd, seeded(`${daily.key}|${daily.grades.length + 1}`)).skin, crop); }
+  else { area.nextSkin = { ...drawSkin(sd, Math.random), diffKey }; preloadSkin(area.nextSkin.skin, crop); }
   // The skin is drawn on a canvas: only the cropped piece is ever on screen, and there's no <img> to drag or open.
-  const zoom = skinCanvas(skin.img.replace(/scale-to-width-down\/\d+/, "scale-to-width-down/" + crop.width), crop.scale, rand,
+  const zoom = skinCanvas(skinSrc(skin, crop), crop.scale, rand,
     () => { badSkins.add(skin.img); if (area.token === token && area.state === "picking") newSkinRound(kind, { quiet: true, diffKey }); });
   const frame = el("div", { className: "panel skin-frame" }, el("div", { className: "skin-glow" }), zoom,
     el("div", { className: "skin-caption", textContent: "Whose skin is this?" }));
@@ -1495,12 +1513,17 @@ function loadSetupFromHash() {
     return true;
   } catch { return false; }
 }
+// On phones this opens the share sheet (Messages, Discord...); elsewhere it copies the link.
+const canShareSheet = !!navigator.share && matchMedia("(pointer: coarse)").matches;
+if (canShareSheet) $("c-share").textContent = "Share this setup";
 $("c-share").onclick = async () => {
   const url = location.origin + location.pathname + setupToHash();
   const btn = $("c-share");
+  const m = E.map[mapSelect.value];
+  if (canShareSheet) { try { await navigator.share({ title: "Pickwise setup", text: `What should I play on ${m.name}?`, url }); return; } catch (e) { if (e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(url); btn.textContent = "Link copied!"; sfx.select(); }
   catch { btn.textContent = "Copy failed, link is in the address bar"; location.hash = setupToHash(); }
-  setTimeout(() => (btn.textContent = "Copy link to this setup"), 2500);
+  setTimeout(() => (btn.textContent = canShareSheet ? "Share this setup" : "Copy link to this setup"), 2500);
 };
 
 // ---------- pool report ----------
