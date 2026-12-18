@@ -852,3 +852,24 @@ label[hidden] { display: none !important; }
   font: 700 13px/1 "Fredoka", sans-serif; color: #2a1a12; background: linear-gradient(135deg, #ffe08a, var(--accent)); box-shadow: 0 0 0 2px var(--bg), 0 0 14px rgba(255, 208, 120, 0.7); }
 .pool-icon.prio .portrait { box-shadow: 0 0 0 2px #ffd27a, 0 0 16px rgba(255, 208, 120, 0.45); }
 .lr-main .protects { color: #ffd27a; font-weight: 700; }
+/* compare: head-to-head, map verdicts, enemy matchups */
+.cmp-more { margin-top: 18px; display: grid; gap: 12px; }
+.cmp-h { margin: 14px 0 4px; } .cmp-h span { color: var(--accent); }
+.cmp-map { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cmp-map-col { padding: 14px 16px; }
+.cmp-map-col.good { border-color: rgba(158, 230, 168, 0.4); } .cmp-map-col.bad { border-color: rgba(255, 154, 143, 0.4); }
+.cmp-map-head { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+.cmp-map-head .portrait { width: 48px; height: 48px; border-radius: 12px; }
+.cmp-map-head > div { display: flex; flex-direction: column; }
+.cmp-map-verdict { font-weight: 800; color: var(--muted); } .cmp-map-verdict.good { color: var(--good); } .cmp-map-verdict.bad { color: var(--bad); }
+.cmp-foe .cmp-key { flex-direction: column; gap: 4px; padding: 6px; border-radius: 14px; text-align: center; }
+.cmp-foe .cmp-key .portrait { width: 40px; height: 40px; border-radius: 10px; }
+.cmp-foe-cell { display: flex; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.14); font-size: 14px; border: 1px solid transparent; }
+.cmp-foe-cell b { font: 700 16px "Fredoka", sans-serif; min-width: 44px; }
+.cmp-foe-cell.good { border-color: rgba(158, 230, 168, 0.4); } .cmp-foe-cell.good b { color: var(--good); }
+.cmp-foe-cell.bad { border-color: rgba(255, 154, 143, 0.4); } .cmp-foe-cell.bad b { color: var(--bad); }
+@media (max-width: 760px) {
+  .cmp-map { grid-template-columns: minmax(0, 1fr); }
+  .cmp-foe .cmp-key { flex-direction: row; justify-content: flex-start; padding: 4px 8px; }
+  .cmp-foe .cmp-key .portrait { width: 28px; height: 28px; }
+}

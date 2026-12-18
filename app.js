@@ -1699,30 +1699,36 @@ async function fillHeadToHead(box, id, vsId) {
     const oid = sel.value, o = E.hero[oid];
     quick.querySelectorAll(".h2h-chip").forEach((b) => b.classList.toggle("on", b.dataset.id === oid));
     const token = (detail.dataset.token = oid);
-    const [ka, kb, tip] = await Promise.all([kitOf(id), kitOf(oid), wikiTip(id, oid, "vs")]);
+    const card = await h2hCard(id, oid);
     if (detail.dataset.token !== token) return;
-    const m = E.matchup(id, oid);
-    const r = m.rating;
-    const res = headToHead(h, o, ka, kb, r, r >= 1 ? E.matchupWhy(h, o) : r <= -1 ? E.matchupWhy(o, h) : "");
-    const W = res.winner, L = res.loser;
-    const verdict = res.even ? "Even matchup" : `${W.name} wins`;
-    const why = [...res.why, ...(res.styleWhy && !(res.why.some((t) => /big target/.test(t)) && /big targets/.test(res.styleWhy)) ? [res.styleWhy.replace(/^Likely because /, "").replace(/^./, (c) => c.toUpperCase())] : [])];
-    detail.replaceChildren(el("div", { className: "panel h2h-card " + (res.even ? "even" : W.id === id ? "good" : "bad") },
-      el("div", { className: "h2h-head" },
-        el("div", { className: "h2h-side" + (W.id === id && !res.even ? " win" : "") }, portrait(id), el("b", { textContent: h.name })),
-        el("div", { className: "h2h-mid" }, el("b", { textContent: verdict }),
-          el("small", { textContent: `${r > 0 ? "+" : ""}${r} for ${h.name}${m.label ? " · " + (LABEL_SHORT[m.label] || m.label).toLowerCase() : ""}` })),
-        el("div", { className: "h2h-side" + (W.id === oid && !res.even ? " win" : "") }, portrait(oid), el("b", { textContent: o.name }))),
-      el("div", { className: "h2h-cols" },
-        el("div", {}, el("h4", { textContent: res.even ? "Why it's close" : `Why ${W.name} wins` }),
-          why.length ? el("ul", { className: "htp" }, why.map((t) => el("li", {}, ...rich(t))))
-            : el("p", { className: "hint", textContent: res.even ? "Neither kit has a clear answer to the other, so it comes down to aim, positioning and cooldowns." : `The stats favor ${W.name}, but neither kit has one clear trick. It's more about range, health and damage.` })),
-        el("div", {}, el("h4", { textContent: res.even ? "What decides it" : `How ${L.name} can fight back` }),
-          el("ul", { className: "htp" }, res.fightBack.map((t) => el("li", {}, ...rich(t))),
-            el("li", { textContent: res.even ? "Whoever uses their escape or defensive cooldown first usually loses the duel." : `Don't take this fight alone. Fight ${W.name} next to your team, or let a teammate who counters them take it.` })))),
-      tip ? el("div", { className: "h2h-wiki" }, tip.other ? el("p", { className: "tip-from", textContent: `From ${o.name}'s wiki page, so "you" means ${o.name}:` }) : el("p", { className: "tip-from", textContent: "From the Overwatch Wiki:" }), tipBlock(tip.text, "More from the wiki")) : null));
+    detail.replaceChildren(card);
   }
   show();
+}
+// Who wins between two heroes, why, and how the loser can fight back (hero page and Compare).
+async function h2hCard(id, oid) {
+  const h = E.hero[id], o = E.hero[oid];
+  const [ka, kb, tip] = await Promise.all([kitOf(id), kitOf(oid), wikiTip(id, oid, "vs")]);
+  const m = E.matchup(id, oid);
+  const r = m.rating;
+  const res = headToHead(h, o, ka, kb, r, r >= 1 ? E.matchupWhy(h, o) : r <= -1 ? E.matchupWhy(o, h) : "");
+  const W = res.winner, L = res.loser;
+  const verdict = res.even ? "Even matchup" : `${W.name} wins`;
+  const why = [...res.why, ...(res.styleWhy && !(res.why.some((t) => /big target/.test(t)) && /big targets/.test(res.styleWhy)) ? [res.styleWhy.replace(/^Likely because /, "").replace(/^./, (c) => c.toUpperCase())] : [])];
+  return el("div", { className: "panel h2h-card " + (res.even ? "even" : W.id === id ? "good" : "bad") },
+    el("div", { className: "h2h-head" },
+      el("div", { className: "h2h-side" + (W.id === id && !res.even ? " win" : "") }, portrait(id), el("b", { textContent: h.name })),
+      el("div", { className: "h2h-mid" }, el("b", { textContent: verdict }),
+        el("small", { textContent: `${r > 0 ? "+" : ""}${r} for ${h.name}${m.label ? " · " + (LABEL_SHORT[m.label] || m.label).toLowerCase() : ""}` })),
+      el("div", { className: "h2h-side" + (W.id === oid && !res.even ? " win" : "") }, portrait(oid), el("b", { textContent: o.name }))),
+    el("div", { className: "h2h-cols" },
+      el("div", {}, el("h4", { textContent: res.even ? "Why it's close" : `Why ${W.name} wins` }),
+        why.length ? el("ul", { className: "htp" }, why.map((t) => el("li", {}, ...rich(t))))
+          : el("p", { className: "hint", textContent: res.even ? "Neither kit has a clear answer to the other, so it comes down to aim, positioning and cooldowns." : `The stats favor ${W.name}, but neither kit has one clear trick. It's more about range, health and damage.` })),
+      el("div", {}, el("h4", { textContent: res.even ? "What decides it" : `How ${L.name} can fight back` }),
+        el("ul", { className: "htp" }, res.fightBack.map((t) => el("li", {}, ...rich(t))),
+          el("li", { textContent: res.even ? "Whoever uses their escape or defensive cooldown first usually loses the duel." : `Don't take this fight alone. Fight ${W.name} next to your team, or let a teammate who counters them take it.` })))),
+    tip ? el("div", { className: "h2h-wiki" }, tip.other ? el("p", { className: "tip-from", textContent: `From ${o.name}'s wiki page, so "you" means ${o.name}:` }) : el("p", { className: "tip-from", textContent: "From the Overwatch Wiki:" }), tipBlock(tip.text, "More from the wiki")) : null);
 }
 const LABEL_SHORT = { "Wins the 1v1": "Wins the 1v1", "Team pressure": "Team pressure", "Mixed threat": "Duels and teamfights" };
 
@@ -1807,6 +1813,54 @@ function renderCompare() {
       el("div", { className: "cmp-key", textContent: FACTOR_LABEL[k] }),
       el("div", { className: "cmp-cell" + (pb > pa ? " lead" : ""), title: E.hero[b].name }, el("b", { textContent: (pb > 0 ? "+" : "") + pb }), (fb[k] ? factorBody(fb[k]) : el("span", { className: "hint", textContent: "No effect." }))));
   })));
+  // How to play against each other, the map verdict for each, and (with Custom teams) each enemy matchup.
+  const token = (box.dataset.token = `${a}|${b}|${m.id}|${ctx.side}|${ctx.rank}|${useSetup}`);
+  const more = el("div", { className: "cmp-more" });
+  box.append(more);
+  Promise.all([h2hCard(a, b), compareMap(a, b, m, fa.map?.points ?? 0, fb.map?.points ?? 0), useSetup && ctx.enemies.length ? compareEnemies(a, b, ctx.enemies) : null]).then(([card, mapBox, foes]) => {
+    if (box.dataset.token !== token) return;
+    more.append(el("h3", { className: "cmp-h" }, "How to play ", el("span", { textContent: "against each other" })), card, mapBox, foes);
+  });
+}
+// Why each hero is better or worse on this map: their map win rate vs their average, then map tips.
+async function compareMap(a, b, m, pa, pb) {
+  const all = data.stats.byTier.All;
+  const col = async (id, pts, other, otherPts) => {
+    const h = E.hero[id], kit = await kitOf(id);
+    const win = data.stats.byMap[m.id]?.[id]?.win, avg = all[id]?.win;
+    const d = win != null && avg != null ? Math.round((win - avg) * 10) / 10 : null;
+    const verdict = d == null ? "No map data" : d >= 1 ? `Better on ${m.name}` : d <= -1 ? `Worse on ${m.name}` : `Average on ${m.name}`;
+    const cls = d == null ? "" : d >= 1 ? "good" : d <= -1 ? "bad" : "";
+    const vs = pts === otherPts ? `The map helps ${h.name} and ${E.hero[other].name} about the same.`
+      : pts > otherPts ? `**${m.name} suits ${h.name} more** than ${E.hero[other].name} (${signed1(pts - otherPts)} map points).`
+      : `**${m.name} suits ${E.hero[other].name} more** (${signed1(otherPts - pts)} map points for them).`;
+    const statLine = d == null ? null : `**${win}%** win rate on ${m.name} vs **${avg}%** on all maps (${signed1(d)}).`;
+    const tips = [vs, ...mapTips(h, m, kit, statLine, CONTROL_POINTS[m.id]).slice(0, 4)];
+    return el("div", { className: "panel cmp-map-col " + cls },
+      el("div", { className: "cmp-map-head" }, portrait(id), el("div", {}, el("b", { textContent: h.name }), el("span", { className: "cmp-map-verdict " + cls, textContent: verdict + (d != null ? ` (${signed1(d)}%)` : "") }))),
+      el("ul", { className: "htp" }, tips.map((t) => el("li", {}, ...rich(t)))));
+  };
+  const [ca, cb] = await Promise.all([col(a, pa, b, pb), col(b, pb, a, pa)]);
+  return el("div", {}, el("h3", { className: "cmp-h" }, "On ", el("span", { textContent: m.name })),
+    el("p", { className: "hint", textContent: "Map win rates are for all ranks. Green means the hero wins more here than on an average map." }),
+    el("div", { className: "cmp-map" }, ca, cb));
+}
+// With Custom teams: how each hero should play into each enemy.
+async function compareEnemies(a, b, enemies) {
+  const line = async (id, eid) => {
+    const r = E.matchup(id, eid).rating;
+    const [k1, k2] = await Promise.all([kitOf(id), kitOf(eid)]);
+    const res = headToHead(E.hero[id], E.hero[eid], k1, k2, r, "");
+    const tip = res.even ? "Even: play it straight and win the cooldown trade."
+      : res.winner.id === id ? (res.why[0] || `You have the edge. Take this fight.`)
+      : (res.fightBack[0] || `Avoid fighting ${E.hero[eid].name} alone; fight next to your team.`);
+    return el("div", { className: "cmp-cell cmp-foe-cell " + (r >= 1 ? "good" : r <= -1 ? "bad" : ""), title: E.hero[id].name }, el("b", { textContent: signed1(r) }), el("span", {}, ...rich(tip)));
+  };
+  const rows = await Promise.all(enemies.map(async (eid, i) => el("div", { className: "cmp-row cmp-foe", style: `--i:${i}` },
+    await line(a, eid), el("div", { className: "cmp-key" }, portrait(eid), "vs " + E.hero[eid].name), await line(b, eid))));
+  return el("div", {}, el("h3", { className: "cmp-h" }, "Against your ", el("span", { textContent: "Custom enemies" })),
+    el("p", { className: "hint", textContent: `Left: ${E.hero[a].name}. Right: ${E.hero[b].name}. Green means they win that matchup, and the line says how to play it.` }),
+    el("div", { className: "cmp-rows" }, rows));
 }
 let browseRole = "all";
 function renderBrowser() {
