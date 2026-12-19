@@ -2558,3 +2558,186 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
       el("p", { className: "hint", textContent: "On Android Chrome, use the menu (⋮) and pick Install app if this button doesn't prompt you." })));
   };
 }
+
+// ---------- Post-match review: read a scoreboard screenshot, then rate your pick ----------
+// The screenshot never leaves the device: it's drawn on a canvas here, and each tapped icon is shrunk to a
+// 6x6 color fingerprint and matched against the hero portraits' fingerprints (data/portrait-prints.json).
+// Matching is limited to the role of the slot (scoreboards list tank, damage, damage, support, support),
+// and you confirm or fix every hero, because icon art, borders and screenshot quality vary.
+let printData = null;
+const loadPrints = () => (printData ||= fetch("data/portrait-prints.json").then((r) => (r.ok ? r.json() : null)).catch(() => null));
+const review = { img: null, slots: Array.from({ length: 10 }, () => ({ id: "", pts: null, sugg: [], thumb: null })), active: 0, me: 1, map: "", size: store.get("rvSize", 4) };
+const RV_ROLE = (i) => ROLE_SLOTS[i % 5];
+const rvTeam = (i) => (i < 5 ? "Your team" : "Enemy team");
+function printFrom(canvas) {
+  const n = 6, big = 30, c = el("canvas", { width: big, height: big }), g = c.getContext("2d", { willReadFrequently: true });
+  g.imageSmoothingQuality = "high";
+  g.drawImage(canvas, 0, 0, big, big);
+  const px = g.getImageData(0, 0, big, big).data, out = new Array(n * n * 3).fill(0), k = big / n;
+  for (let y = 0; y < big; y++) for (let x = 0; x < big; x++) {
+    const o = (y * big + x) * 4, cell = (Math.floor(y / k) * n + Math.floor(x / k)) * 3;
+    for (let ch = 0; ch < 3; ch++) out[cell + ch] += px[o + ch] / (k * k);
+  }
+  return out;
+}
+const hexPrint = (hex) => Array.from({ length: hex.length / 2 }, (_, i) => parseInt(hex.substr(i * 2, 2), 16));
+// Distance with each color channel's average taken out (screenshots are often darker or tinted), plus a bit of raw color.
+function printDist(a, b) {
+  const mean = (v, ch) => { let s = 0; for (let i = ch; i < v.length; i += 3) s += v[i]; return s / (v.length / 3); };
+  let d = 0;
+  for (let ch = 0; ch < 3; ch++) {
+    const ma = mean(a, ch), mb = mean(b, ch);
+    for (let i = ch; i < a.length; i += 3) { const x = (a[i] - ma) - (b[i] - mb); d += x * x + 0.25 * (a[i] - b[i]) ** 2; }
+  }
+  return Math.sqrt(d / a.length);
+}
+async function readIcon(i, cx, cy) {
+  const P = await loadPrints();
+  const img = review.img, side = Math.max(8, (review.size / 100) * img.width), inner = side * 0.8;
+  const crop = el("canvas", { width: 64, height: 64 });
+  crop.getContext("2d").drawImage(img, cx - inner / 2, cy - inner / 2, inner, inner, 0, 0, 64, 64);
+  const fp = printFrom(crop);
+  const role = RV_ROLE(i), taken = new Set(review.slots.filter((s, j) => j !== i && Math.floor(j / 5) === Math.floor(i / 5)).map((s) => s.id));
+  const ranked = byRole(role).filter((h) => P?.prints?.[h.id]).map((h) => ({ id: h.id, d: printDist(fp, hexPrint(P.prints[h.id])) })).sort((a, b) => a.d - b.d);
+  const free = ranked.filter((r) => !taken.has(r.id));
+  const slot = review.slots[i];
+  slot.pts = { x: cx / img.width, y: cy / img.height };
+  slot.thumb = crop.toDataURL("image/jpeg", 0.8);
+  slot.sugg = (free.length ? free : ranked).slice(0, 3).map((r) => r.id);
+  slot.id = slot.sugg[0] || "";
+}
+function renderReview() {
+  const work = $("rv-work");
+  // Re-rendering after each tap shouldn't move the page or the zoomed image.
+  const sc = work.querySelector(".rv-scroll"), keep = [scrollY, sc?.scrollLeft, sc?.scrollTop];
+  work.style.minHeight = work.offsetHeight + "px";
+  work.replaceChildren();
+  $("rv-result").replaceChildren();
+  const started = review.img || review.manual;
+  $("rv-reset").hidden = !started;
+  if (!started) return;
+  const slotsBox = el("div", { className: "rv-slots" });
+  [0, 5].forEach((start) => {
+    const team = el("div", { className: "rv-team " + (start ? "enemy" : "ally") }, el("h3", { textContent: rvTeam(start) }));
+    for (let i = start; i < start + 5; i++) {
+      const s = review.slots[i];
+      const row = el("div", { className: "rv-slot" + (review.img && review.active === i ? " active" : "") + (i === review.me ? " me" : "") });
+      const pickBtn = el("button", { className: "rv-hero", title: "Choose the hero by hand" }, s.id ? portrait(s.id) : el("div", { className: "portrait", textContent: "?" }),
+        el("span", {}, el("small", { textContent: `${i % 5 + 1}. ${ROLE_LABEL[RV_ROLE(i)]}` }), el("b", { textContent: s.id ? E.hero[s.id].name : review.img ? "Tap the icon" : "Choose" })));
+      pickBtn.onclick = () => openPicker(RV_ROLE(i), s.id, new Set(review.slots.slice(start, start + 5).map((x) => x.id)), (id) => { s.id = id; s.sugg = []; renderReview(); });
+      row.append(s.thumb ? el("img", { className: "rv-thumb", src: s.thumb, alt: "Your tap" }) : null, pickBtn);
+      if (review.img) {
+        const aim = el("button", { className: "ghost small", textContent: review.active === i ? "Tapping…" : s.pts ? "Re-tap" : "Tap" });
+        aim.onclick = () => { review.active = i; renderReview(); };
+        row.append(aim);
+      }
+      if (start === 0) {
+        const me = el("label", { className: "rv-me" }, el("input", { type: "radio", name: "rv-me", checked: i === review.me }), "Me");
+        me.firstChild.onchange = () => { review.me = i; renderReview(); };
+        row.append(me);
+      }
+      if (s.sugg.length > 1) row.append(el("div", { className: "rv-sugg" }, el("small", { textContent: "Or:" }), s.sugg.filter((x) => x !== s.id).map((x) => {
+        const b = el("button", { className: "chip", title: E.hero[x].name }, portrait(x), E.hero[x].name);
+        b.onclick = () => { s.id = x; renderReview(); };
+        return b;
+      })));
+      team.append(row);
+    }
+    slotsBox.append(team);
+  });
+  let stage = null;
+  if (review.img) {
+    const wrap = el("div", { className: "rv-stage" });
+    const c = el("canvas", { width: review.img.width, height: review.img.height, className: "rv-canvas" });
+    c.getContext("2d").drawImage(review.img, 0, 0);
+    wrap.append(c);
+    review.slots.forEach((s, i) => s.pts && wrap.append(el("span", { className: "rv-mark " + (i < 5 ? "ally" : "enemy"), textContent: i % 5 + 1,
+      style: `left:${s.pts.x * 100}%;top:${s.pts.y * 100}%;width:${review.size}%;` })));
+    c.addEventListener("click", async (e) => {
+      const r = c.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * review.img.width, y = ((e.clientY - r.top) / r.height) * review.img.height;
+      const i = review.active;
+      await readIcon(i, x, y);
+      sfx.select();
+      const next = review.slots.findIndex((s, j) => j > i && !s.pts);
+      review.active = next >= 0 ? next : Math.min(9, i + 1);
+      renderReview();
+    });
+    const size = el("input", { type: "range", min: 2, max: 10, step: 0.5, value: review.size });
+    size.oninput = () => { review.size = +size.value; store.set("rvSize", review.size); wrap.querySelectorAll(".rv-mark").forEach((m) => (m.style.width = review.size + "%")); };
+    const zoomBtn = el("button", { className: "ghost small", textContent: review.zoom ? "Zoom out" : "Zoom in to tap" });
+    zoomBtn.onclick = () => { review.zoom = !review.zoom; sfx.click(); renderReview(); };
+    stage = el("div", { className: "panel rv-image" },
+      el("p", { className: "rv-step" }, el("b", { textContent: `Now tap: ${rvTeam(review.active)}, slot ${review.active % 5 + 1} (${ROLE_LABEL[RV_ROLE(review.active)]})` }),
+        el("span", { className: "hint", textContent: " Tap the middle of each hero icon, top to bottom: your team, then the enemy team. Small icons are easier to hit zoomed in." })),
+      el("div", { className: "rv-scroll" + (review.zoom ? " zoomed" : "") }, wrap),
+      el("div", { className: "row rv-tools" }, zoomBtn),
+      el("label", { className: "rv-size" }, "Icon size", size, el("span", { className: "hint", textContent: "Make the circle about as big as one icon." })));
+  }
+  const mapSel = el("select", { id: "rv-map" }, el("option", { value: "", textContent: "Which map?" }));
+  for (const mode of data.modes) mapSel.append(el("optgroup", { label: mode }, data.maps.filter((x) => x.mode === mode).map((x) => el("option", { value: x.id, textContent: x.name }))));
+  mapSel.value = review.map;
+  mapSel.onchange = () => { review.map = mapSel.value; renderReviewResult(); };
+  const rate = el("button", { className: "primary", textContent: "Rate my pick" });
+  rate.onclick = () => { sfx.click(); renderReviewResult(true); };
+  work.append(el("div", { className: "rv-grid" + (review.img ? "" : " no-img") }, stage, el("div", { className: "panel rv-side" }, slotsBox,
+    el("div", { className: "row rv-go" }, el("label", {}, "Map", mapSel), rate))));
+  enhanceSelect(mapSel, { onOpen: () => sfx.click() });
+  const sc2 = work.querySelector(".rv-scroll");
+  if (sc2 && keep[1] != null) { sc2.scrollLeft = keep[1]; sc2.scrollTop = keep[2]; }
+  work.style.minHeight = "";
+  scrollTo({ top: keep[0] });
+  renderReviewResult();
+}
+function renderReviewResult(scroll = false) {
+  const box = $("rv-result");
+  box.replaceChildren();
+  const me = review.slots[review.me].id;
+  const allies = review.slots.slice(0, 5).map((s) => s.id).filter((id, i) => id && i !== review.me);
+  const enemies = review.slots.slice(5).map((s) => s.id).filter(Boolean);
+  const missing = [!me && "your hero (the slot marked Me)", !review.map && "the map", enemies.length < 3 && "at least 3 enemies"].filter(Boolean);
+  if (missing.length) { if (scroll) box.append(el("p", { className: "panel hint", textContent: `Add ${missing.join(", ")} first.` })); return; }
+  const role = E.hero[me].role;
+  const ctx = { rank: $("rank").value, mapId: review.map, side: null, allies, enemies };
+  const g = E.gradePick(me, ctx, role);
+  const ranked = E.rankHeroes(ctx, { role });
+  const best = ranked[0], mine = ranked.find((r) => r.heroId === me);
+  const diffs = me !== best.heroId ? factorDiffs({ ctx, bans: false }, best, mine) : [];
+  const max = Math.max(1, ...ranked.map((r) => Math.abs(r.score)));
+  const m = E.map[review.map];
+  box.append(el("div", { className: "panel verdict rv-verdict" }, el("div", { className: "grade " + g.grade, textContent: g.grade }),
+    el("div", {}, el("div", { className: "title", textContent: `${E.hero[me].name}: #${g.position} of ${g.of} ${ROLE_LABEL[role].toLowerCase()} heroes on ${m.name}` }),
+      el("div", { className: "hint", textContent: me === best.heroId ? "The best pick for these teams and this map in the current meta." : `Best was ${E.hero[best.heroId].name} (${signed1(best.score)} vs your ${signed1(mine.score)}). Rated with ${ctx.rank === "All" ? "all ranks" : ctx.rank} stats from the current patch.` }))),
+    diffs.length ? el("div", { className: "panel hd-diffs" }, el("span", { className: "hd-label", textContent: `Why ${E.hero[best.heroId].name} rated higher` }),
+      el("div", { className: "diff-chips" }, diffs.map((d) => el("span", { className: "diff-chip " + (d.d > 0 ? "good" : "bad"), textContent: d.text })))) : null,
+    el("h3", { className: "cmp-h" }, "Your ", el("span", { textContent: "pick" })), resultCard(mine, { open: true, grade: g.grade, max, why: { ctx, role } }),
+    el("h3", { className: "cmp-h" }, "Top ", el("span", { textContent: "picks here" })), ...ranked.slice(0, 3).map((r, i) => resultCard(r, { i, max, why: { ctx, role } })),
+    perkBox(me, perkCtx(ctx), { title: `Best perks for ${E.hero[me].name} in this game`, sub: "A rule of thumb for next time." }) || "");
+  box.lastChild?.classList?.add("panel", "rv-perks");
+  if (scroll) box.firstChild.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+$("rv-file").addEventListener("change", (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => {
+    review.img = img; review.manual = false; review.active = 0;
+    review.slots.forEach((s) => Object.assign(s, { pts: null, sugg: [], thumb: null }));
+    loadPrints(); sfx.open(); renderReview();
+  };
+  img.onerror = () => { $("rv-work").replaceChildren(el("p", { className: "panel hint", textContent: "That file couldn't be opened as an image. Try a PNG or JPG screenshot." })); };
+  img.src = url;
+  e.target.value = "";
+});
+// The upload label works with Enter and Space like a button.
+document.querySelector(".file-btn").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("rv-file").click(); } });
+$("rv-manual").onclick = () => { sfx.click(); review.manual = true; renderReview(); };
+$("rv-reset").onclick = () => { sfx.click(); review.img = null; review.manual = false; review.map = ""; review.me = 1; review.slots.forEach((s) => Object.assign(s, { id: "", pts: null, sugg: [], thumb: null })); renderReview(); };
+$("rv-bt-body").append(
+  el("p", {}, el("b", { textContent: "Not right now. " }), "Blizzard has no public API for Overwatch match history, so there's nothing a site like this can ask for your games. Your public career profile on overwatch.blizzard.com only shows totals (time played, wins, eliminations per hero), not each match with the map and both teams."),
+  el("p", {}, "The profile page also can't be read from here: browsers block one site from reading another site's pages unless that site allows it (CORS), and this site has no server of its own to fetch it. Tracker sites that show match history get it from their own desktop apps or overlays that read your game while you play."),
+  el("p", { className: "hint" }, "Sources: ",
+    el("a", { href: "https://us.forums.blizzard.com/en/blizzard/t/subject-developer-inquiry-overwatch-match-data-api-access/59808", target: "_blank", rel: "noopener", textContent: "developer question on the Blizzard forums" }), ", ",
+    el("a", { href: "https://overwatch.blizzard.com/en-us/rates", target: "_blank", rel: "noopener", textContent: "Blizzard's hero stats page" }), " (hero totals only), ",
+    el("a", { href: "https://wecoach.gg/blog/article/the-best-overwatch-2-trackers-in-2026", target: "_blank", rel: "noopener", textContent: "how trackers get their data" }), "."));
+renderReview();

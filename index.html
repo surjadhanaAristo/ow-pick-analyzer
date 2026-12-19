@@ -29,6 +29,7 @@
     <button data-tab="maps">Maps</button>
     <button data-tab="report">Pool report</button>
     <button data-tab="heroes">Heroes</button>
+    <button data-tab="review">Review</button>
     <button data-tab="pools">My pools</button>
   </nav>
   <div class="header-right">
@@ -185,6 +186,25 @@
     </div>
     <p class="hint">Click a hero to see their best maps, counters, duos and how they do at each rank. Percent is win rate at your selected rank.</p>
     <div id="h-grid"></div>
+  </section>
+
+  <!-- POST-MATCH REVIEW -->
+  <section id="tab-review" class="tab">
+    <h2 class="rep-h">Post-match <span>review</span></h2>
+    <div class="panel rv-intro">
+      <p>Upload a screenshot of the end-of-match scoreboard (the Tab screen). Tap each hero icon to read it, check the teams, then see how your pick rated against the current meta for that map and those teams.</p>
+      <div class="row">
+        <label class="file-btn" tabindex="0">Upload screenshot<input type="file" id="rv-file" accept="image/*" hidden></label>
+        <button id="rv-manual">Fill in the teams by hand</button>
+        <button id="rv-reset" class="ghost">Start over</button>
+      </div>
+      <details class="rv-bt">
+        <summary>Can it pull my matches by BattleTag instead?</summary>
+        <div id="rv-bt-body"></div>
+      </details>
+    </div>
+    <div id="rv-work"></div>
+    <div id="rv-result"></div>
   </section>
 
   <!-- POOLS -->
