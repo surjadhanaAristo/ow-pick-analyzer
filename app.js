@@ -1,10 +1,10 @@
-import { createEngine } from "./engine.js?v=20";
-import { analyzePool } from "./analysis.js?v=20";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=20";
-import { enhanceAll, enhanceSelect } from "./select.js?v=20";
-import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=20";
-import { rankPerks } from "./perks.js?v=20";
-import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=20";
+import { createEngine } from "./engine.js?v=21";
+import { analyzePool } from "./analysis.js?v=21";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=21";
+import { enhanceAll, enhanceSelect } from "./select.js?v=21";
+import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=21";
+import { rankPerks } from "./perks.js?v=21";
+import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=21";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -2405,8 +2405,9 @@ $("rank").addEventListener("change", () => { if (isActive("maps")) renderBestByM
 const TOUR = [
   { tab: "custom", title: "Welcome to Pickwise", text: "This site helps you pick the right Overwatch hero for the map and both team comps, and explains why. Here's a 30-second tour." },
   { tab: "custom", title: "Custom mode", text: "Set the map, side and your rank, then click the team slots to add heroes. Your pool is ranked below with a grade. Click any card to see the reasons, or a portrait to open that hero's page. The Swap advisor helps mid-match." },
-  { tab: "challenge", title: "Challenge mode", text: "You get a random map and teams, and you pick the best hero for your role from your pool. Build streaks, race the clock in Timed pick or Timed ban, vote for the best map for your hero in Map vote, or see how long you last in Infinite. Restart run shows a review of the picks you missed. Press Space for the next round." },
+  { tab: "challenge", title: "Challenge mode", text: "You get a random map and teams, and you pick the best hero for your role from your pool. Build streaks, race the clock in Timed pick or Timed ban, vote for the best map for your hero in Map vote, pick the right perks in Perk pick, or see how long you last in Infinite. Restart run shows a review of the picks you missed. Press Space for the next round." },
   { tab: "daily", title: "Daily challenge", text: "Five rounds that are the same for everyone today, always at All ranks, so you can compare scores with friends. Pick a mode: Picks, Ban phase, Timed pick, Timed ban or Skins. Each mode, role and difficulty has its own daily." },
+  { tab: "review", title: "Post-match review", text: "After a game, upload your scoreboard screenshot and tap each hero icon. You'll see how your pick rated for that map and those teams, and the best perks for next time." },
   { tab: "pools", title: "Your hero pool", text: "Click heroes here to build your pool, and make extra pools for friends. Then the Pool report shows your gaps, who to ban, and the best hero to learn next. Double-click a hero there to mark them as a priority." },
 ];
 function startTour() {

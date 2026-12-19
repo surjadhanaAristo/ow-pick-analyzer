@@ -1048,3 +1048,6 @@ select:hover, input:hover { border-color: rgba(255, 127, 150, 0.45); }
 .rv-scroll { overflow: auto; border-radius: 10px; max-height: 70vh; }
 .rv-scroll.zoomed .rv-stage { width: 250%; }
 .rv-tools { margin-top: 8px; }
+.mtip summary b { white-space: nowrap; }
+.mtip summary { flex-wrap: wrap; row-gap: 2px; }
+.mtip summary .hint { flex-basis: 100%; margin-left: 40px; }

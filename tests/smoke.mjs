@@ -4,8 +4,8 @@
 import { chromium, devices } from "playwright";
 
 const BASE = `http://localhost:${process.env.PORT || 8765}/`;
-const TABS = ["custom", "challenge", "daily", "maps", "report", "heroes", "pools"];
-const CHALLENGE = ["endless", "timed", "bans", "timedban", "infinite", "mapvote"];
+const TABS = ["custom", "challenge", "daily", "maps", "report", "heroes", "review", "pools"];
+const CHALLENGE = ["endless", "timed", "bans", "timedban", "infinite", "mapvote", "perkpick"];
 const DAILY = ["picks", "bans", "timed", "timedban"];
 const setSel = (p, id, v) => p.evaluate(([id, v]) => { const s = document.getElementById(id); s.value = v; s.dispatchEvent(new Event("change")); }, [id, v]);
 
@@ -20,6 +20,8 @@ for (const [label, opts] of [["desktop", { viewport: { width: 1280, height: 900 
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(BASE);
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem("owpa.toured", "true"); localStorage.setItem("owpa.muted", "true");
+    // Switching modes mid-run asks first; the test switches on purpose, so skip that prompt.
+    localStorage.setItem("owpa.noWarnRun", "true"); localStorage.setItem("owpa.noWarnDaily", "true");
     localStorage.setItem("owpa.pools", JSON.stringify({ Main: ["tracer", "genji", "sojourn", "cassidy", "ana", "kiriko", "dva", "winston"] })); });
   await page.reload();
   await page.waitForSelector("nav button.active");
@@ -32,8 +34,8 @@ for (const [label, opts] of [["desktop", { viewport: { width: 1280, height: 900 
   await page.click('nav [data-tab="challenge"]');
   for (const m of CHALLENGE) await step(`challenge ${m}`, async () => {
     await setSel(page, "g-mode", m); await page.waitForTimeout(500);
-    const first = page.locator("#g-round .choice, #g-round .vote-card").first();
-    await first.click(); await page.waitForTimeout(400);
+    if (m === "perkpick") { await page.locator("#g-round .perk-choice").nth(0).click(); await page.locator("#g-round .perk-choice").nth(2).click(); await page.waitForTimeout(400); }
+    else { await page.locator("#g-round .choice, #g-round .vote-card").first().click(); await page.waitForTimeout(400); }
     if (m === "mapvote") { await page.locator("#g-round .vote-card").first().click(); await page.waitForTimeout(400); }
     if (!(await page.locator("#g-round .verdict").count())) throw new Error("no verdict after picking");
   });
@@ -44,6 +46,13 @@ for (const [label, opts] of [["desktop", { viewport: { width: 1280, height: 900 
     if (!(await page.locator("#d-round .verdict").count())) throw new Error("no verdict after picking");
   });
   await step("hero page", async () => { await page.click('nav [data-tab="heroes"]'); await page.locator(".browse-hero").first().click(); await page.waitForTimeout(500); await page.keyboard.press("Escape"); });
+  await step("post-match review by hand", async () => {
+    await page.click('nav [data-tab="review"]'); await page.click("#rv-manual");
+    await page.evaluate(() => { const s = document.getElementById("rv-map"); s.value = s.options[1].value; s.dispatchEvent(new Event("change")); });
+    for (const i of [1, 5, 6, 7]) { await page.locator(".rv-hero").nth(i).click(); await page.locator(".picker-grid button").first().click(); await page.waitForTimeout(200); }
+    await page.click(".rv-go .primary"); await page.waitForTimeout(400);
+    if (!(await page.locator(".rv-verdict").count())) throw new Error("no rating after filling the teams");
+  });
   console.log(`${label}: ${errors.length ? errors.length + " problem(s)" : "ok"}`);
   await ctx.close();
 }
