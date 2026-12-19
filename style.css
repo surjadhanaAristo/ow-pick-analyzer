@@ -1051,3 +1051,52 @@ select:hover, input:hover { border-color: rgba(255, 127, 150, 0.45); }
 .mtip summary b { white-space: nowrap; }
 .mtip summary { flex-wrap: wrap; row-gap: 2px; }
 .mtip summary .hint { flex-basis: 100%; margin-left: 40px; }
+
+/* ================= performance: keep the look, stop the endless repaints =================
+   Looping animations on big blurred layers kept the page redrawing 60 times a second even when
+   nothing changed (a full CPU core on phones and some Windows browsers). The backgrounds are now
+   still pictures that only crossfade when the map changes, short flourishes play a few times and
+   stop, and panels use a slightly denser glass instead of a live blur of the (already blurry)
+   background behind them. */
+.aurora, .backdrop { animation: none; }
+.backdrop { inset: 0; filter: saturate(1.1); }
+:root { --glass: rgba(36, 26, 44, 0.74); }
+.panel, .choice, .obj, .map-banner .ctrls .fsel-btn { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.mini.you .portrait { animation-iteration-count: 4; }
+.on-fire::after { animation-iteration-count: 8; }
+.grade.S { animation-iteration-count: 2; }
+.grade.S::after { animation-iteration-count: 3; }
+.verdict .grade.S, .daily-grades .grade.S { animation-iteration-count: 1, 2; }
+.map-art img { will-change: opacity; }
+/* The slow 7-second zoom on map pictures ran almost nonstop (a new picture every 6 seconds). It's now a
+   short settle that ends with the crossfade, and phones skip it. */
+.map-art img { transform: scale(1.03); transition: opacity 1.2s ease, transform 1.6s ease-out; }
+.map-art img.on { transform: none; }
+@media (hover: none), (max-width: 760px) { .map-art img, .map-art img.on { transform: none; transition: opacity 1.2s ease; } }
+/* Ban phase: heroes grouped by role */
+.choices.by-role { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.role-group .role-head { margin: 0 0 8px; font: 600 16px "Fredoka", sans-serif; display: flex; align-items: center; gap: 8px; }
+.role-group .role-head::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.role-group .role-head small { color: var(--muted); font: 700 13px "Nunito", sans-serif; }
+.role-tank .role-head { color: #8ec5ff; } .role-damage .role-head { color: #ff9a8f; } .role-support .role-head { color: #9ee6a8; }
+/* Sheets: the ✕ stays in reach while you scroll, and the sheet fits the visible screen on phones
+   (100vh includes the space under the browser's toolbar, which pushed the top of the sheet off screen). */
+.sheet { overscroll-behavior: contain; }
+.sheet-x { position: sticky; top: 0; display: grid; place-items: center; margin: 0 0 -42px auto; background: #2b1e22; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
+.sheet .hs-head { padding-right: 48px; }
+.modal { overscroll-behavior: contain; }
+@media (max-width: 760px) {
+  .sheet { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); }
+  .modal { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(15, 9, 11, 0.78); }
+}
+/* dev: daily answers page */
+.dev-open { align-self: flex-end; display: inline-flex; gap: 8px; align-items: center; }
+.dev-open[hidden] { display: none; }
+.dev-daily h2 { display: flex; gap: 10px; align-items: center; } .dev-daily h2 > span:last-child { color: var(--accent); }
+.dev-controls { align-items: flex-end; margin-bottom: 12px; } .dev-controls label[hidden] { display: none; }
+.dev-rounds { display: grid; gap: 12px; }
+.dev-round { padding: 12px 16px; display: grid; gap: 10px; }
+.dev-round > summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; cursor: pointer; font: 600 17px "Fredoka", sans-serif; }
+.dev-best { margin-left: auto; font: 700 14px "Nunito", sans-serif; color: var(--muted); } .dev-best b { color: var(--good); }
+.dev-cards { display: grid; gap: 8px; }
+.dev-round .card { animation: none; }

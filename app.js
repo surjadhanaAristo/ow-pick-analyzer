@@ -1,10 +1,10 @@
-import { createEngine } from "./engine.js?v=21";
-import { analyzePool } from "./analysis.js?v=21";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=21";
-import { enhanceAll, enhanceSelect } from "./select.js?v=21";
-import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=21";
-import { rankPerks } from "./perks.js?v=21";
-import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=21";
+import { createEngine } from "./engine.js?v=22";
+import { analyzePool } from "./analysis.js?v=22";
+import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=22";
+import { enhanceAll, enhanceSelect } from "./select.js?v=22";
+import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=22";
+import { rankPerks } from "./perks.js?v=22";
+import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=22";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -55,7 +55,18 @@ function portrait(id) {
 }
 
 // ---------- map pictures (crossfading slideshow inside a banner) ----------
-const sized = (u) => u + "/revision/latest/scale-to-width-down/1280";
+// Phones get a smaller picture (faster, and less memory); big screens get 1280px.
+const ART_W = Math.min(1280, Math.max(640, Math.ceil((Math.min(screen.width, innerWidth || screen.width) * Math.min(2, devicePixelRatio || 1)) / 160) * 160));
+const sized = (u, w = ART_W) => u + "/revision/latest/scale-to-width-down/" + w;
+// If the resized copy fails (blocked, timed out, missing), try the original file once before giving up.
+function artImg(u, props = {}, onGiveUp = null) {
+  const img = el("img", { alt: "", referrerPolicy: "no-referrer", decoding: "async", ...props });
+  img.onerror = () => {
+    if (!img.dataset.retried) { img.dataset.retried = "1"; img.src = u; return; }
+    onGiveUp ? onGiveUp(img) : img.remove();
+  };
+  return img;
+}
 let slideTimers = new Map();
 // ---------- objective guide (shows where the fights happen on each map) ----------
 const CONTROL_POINTS = {
@@ -96,28 +107,40 @@ function mountMapArt(banner, mapId) {
   const urls = mapImages[mapId] || [];
   if (!urls.length) return;
   const art = el("div", { className: "map-art" });
-  const imgs = urls.map((u, i) => {
-    const img = el("img", { src: sized(u), alt: "", referrerPolicy: "no-referrer", className: i === 0 ? "on" : "" });
-    img.onerror = () => img.remove();
-    return img;
-  });
+  // Only the first picture loads right away; the others load just before they're shown.
+  // A picture that can't load is skipped, so the banner never sits empty while another one works.
+  const dead = new Set();
+  const imgs = urls.map((u, i) => artImg(u, { className: i === 0 ? "on" : "", fetchPriority: i === 0 ? "high" : "low" }, () => {
+    dead.add(i);
+    if (cur === i && dead.size < urls.length) show(next(i));
+  }));
+  const load = (i) => { if (!imgs[i].src) imgs[i].src = sized(urls[i]); };
+  const next = (i) => { let k = i; do k = (k + 1) % urls.length; while (dead.has(k) && k !== i); return k; };
+  load(0);
   art.append(...imgs);
   banner.prepend(art);
   let cur = 0;
   const show = (i) => {
     cur = i;
+    load(i); load(next(i));
     imgs.forEach((im, k) => im.classList.toggle("on", k === i));
     thumbs.querySelectorAll("button").forEach((b, k) => b.classList.toggle("on", k === i));
   };
   const thumbs = el("div", { className: "thumbs" }, urls.map((u, i) => {
     const b = el("button", { className: i === 0 ? "on" : "", ariaLabel: `Map picture ${i + 1}` },
-      el("img", { src: sized(u), alt: "", referrerPolicy: "no-referrer", loading: "lazy", onerror: () => { b.hidden = true; } }));
+      artImg(u, { src: sized(u, 160), loading: "lazy" }, () => { b.hidden = true; }));
     b.onclick = () => { sfx.click(); show(i); clearInterval(slideTimers.get(banner)); };
     return b;
   }));
   if (urls.length > 1) {
     banner.append(thumbs);
-    slideTimers.set(banner, setInterval(() => show((cur + 1) % urls.length), 6000));
+    // Only advance while the banner is on screen: hidden tabs and old rounds don't keep repainting.
+    const timer = setInterval(() => {
+      if (!banner.isConnected) { clearInterval(timer); slideTimers.delete(banner); return; }
+      if (document.hidden || !banner.offsetParent) return;
+      show(next(cur));
+    }, 6000);
+    slideTimers.set(banner, timer);
   }
 }
 
@@ -247,16 +270,23 @@ function onSessionForSync(s) {
 // Sign in with an email link (Supabase). Dev mode is only offered to accounts with the "dev" role
 // (app_metadata.role, set in Supabase). It adds engine details, like why each Daily pick ranks above the next.
 let session = null, devMode = false;
+// Dev tools also open on a local server with ?dev in the address, for testing without an account.
+const localDev = ["localhost", "127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).has("dev");
+const devAllowed = () => localDev || isDevUser(session);
 const accountBtn = el("button", { className: "account-btn", id: "account", textContent: "Sign in", title: "Sign in or out" });
 const devBadge = el("button", { className: "dev-badge", textContent: "DEV", title: "Dev mode is on. Click to turn it off.", hidden: true });
 document.querySelector(".header-right").prepend(devBadge, accountBtn);
 accountBtn.hidden = !authConfigured;
 const paintDev = () => {
-  devMode = isDevUser(session) && store.get("dev", false);
+  const allowed = devAllowed();
+  devMode = allowed && store.get("dev", true); // on by default for dev accounts; turn it off in the account menu
   devBadge.hidden = !devMode; document.body.classList.toggle("dev", devMode);
+  devBadge.title = "Dev: today's daily answers";
+  const b = $("d-dev"); if (b) b.hidden = !devMode;
 };
-function setDev(on) { store.set("dev", on); paintDev(); sfx.select(); } // takes effect from the next round
-devBadge.onclick = () => setDev(false);
+function setDev(on) { store.set("dev", on); paintDev(); sfx.select(); } // the per-round ladder takes effect from the next round
+devBadge.onclick = () => { sfx.click(); openDevDaily(); };
+$("d-dev").onclick = () => { sfx.click(); openDevDaily(); };
 function paintAccount() {
   const email = session?.user?.email;
   accountBtn.textContent = email ? email[0].toUpperCase() : "Sign in";
@@ -287,7 +317,7 @@ function openAccount() {
     return;
   }
   const rows = [el("p", {}, "Signed in as ", el("b", { textContent: email }))];
-  if (isDevUser(session)) {
+  if (devAllowed()) {
     const t = el("label", { className: "check dev-toggle" }, el("input", { type: "checkbox", checked: devMode }), " Dev mode: show engine details, like why each Daily pick ranks above the next");
     t.firstChild.onchange = (e) => setDev(e.target.checked);
     rows.push(el("div", { className: "panel dev-panel" }, el("span", { className: "dev-tag", textContent: "DEV" }), t));
@@ -632,10 +662,33 @@ async function renderPlan(ctx, role, ranked, mine) {
     box.append(el("p", { className: "credit" }, "Written tips from the ", el("a", { href: g?.source || "https://overwatch.fandom.com", target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), " (CC BY-SA 3.0) where available; the rest is our best guess from stats and play styles."));
 }
 
+// ---------- modal back button ----------
+// Each open sheet adds a history entry, so the phone's back button or back swipe closes the sheet
+// instead of leaving the site (or leaving you stuck on a sheet whose ✕ is out of reach).
+const openSheets = [];
+let skipPops = 0;
+addEventListener("popstate", () => {
+  if (skipPops) { skipPops--; return; }
+  openSheets.at(-1)?.(true);
+});
+function trackSheet(closeNow) {
+  history.pushState({ owpaSheet: true }, "");
+  let done = false;
+  const close = (fromBack = false) => {
+    if (done) return;
+    done = true;
+    openSheets.splice(openSheets.indexOf(close), 1);
+    closeNow();
+    if (fromBack !== true && history.state?.owpaSheet) { skipPops++; history.back(); }
+  };
+  openSheets.push(close);
+  return close;
+}
+
 // ---------- hero picker modal ----------
 function openPicker(role, current, taken, onPick) {
   sfx.open();
-  const close = () => { modal.classList.add("closing"); setTimeout(() => modal.remove(), 180); removeEventListener("keydown", onKey); };
+  const close = trackSheet(() => { modal.classList.add("closing"); setTimeout(() => modal.remove(), 180); removeEventListener("keydown", onKey); });
   const onKey = (e) => e.key === "Escape" && close();
   addEventListener("keydown", onKey);
   const search = el("input", { placeholder: "Search heroes", type: "search" });
@@ -1037,6 +1090,50 @@ function emptyPoolMessage(root, role, n, need = 2) {
     el("p", { className: "hint", textContent: `Challenge rounds use the heroes in your active pool. Add at least ${need === 1 ? "one" : "two"} ${r} hero${need === 1 ? "" : "es"} to it, pick another pool, or pick another role above.` }),
     el("div", { className: "row" }, go)));
 }
+// Draws one pick or ban round from a random source. Daily rounds pass a seeded source, so this is the
+// same for everyone (and the dev page can replay any day). Uses no page state.
+function drawPickRound({ rand, role, play, diff, rank, poolIds = [], usePool = false }) {
+  const rpick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const rshuffle = (arr) => arr.map((x) => [rand(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+
+  const m = rpick(data.maps);
+  const side = SIDED.has(m.mode) ? rpick(["attack", "defense"]) : null;
+  // Each team has unique heroes, but the enemy team may mirror yours (as in the real game).
+  // Teammates avoid heroes from your pool when possible (not in daily, so it's the same for everyone).
+  const drawTeam = (avoid = new Set()) => {
+    const used = new Set();
+    return (r) => {
+      const free = byRole(r).filter((x) => !used.has(x.id));
+      const preferred = free.filter((x) => !avoid.has(x.id));
+      const h = rpick(preferred.length ? preferred : free);
+      used.add(h.id);
+      return h.id;
+    };
+  };
+  const bans = isBanPlay(play);
+  const youIndex = bans ? -1 : ROLE_SLOTS.indexOf(role);
+  const drawAlly = drawTeam(usePool ? new Set(poolIds) : new Set());
+  const allies = ROLE_SLOTS.map((r, i) => (i === youIndex ? null : drawAlly(r)));
+  const drawEnemy = drawTeam();
+  const enemies = ROLE_SLOTS.map((r) => drawEnemy(r));
+  const ctx = { rank, mapId: m.id, side, allies: allies.filter(Boolean), enemies };
+  const teammates = new Set(ctx.allies);
+  let options = byRole(role).filter((h) => !teammates.has(h.id) && (!usePool || poolIds.includes(h.id))).map((h) => h.id);
+  if (options.length < 2) options = byRole(role).filter((h) => !teammates.has(h.id)).map((h) => h.id); // safety net, teammates avoid your pool
+  // Ban phase: candidates are every hero not on your team, scored by how strong they'd be against your team.
+  const banCtx = bans ? { rank: ctx.rank, mapId: m.id, side: side ? (side === "attack" ? "defense" : "attack") : null, allies: [], enemies: allies } : null;
+  if (bans) options = heroes.filter((h) => !allies.includes(h.id)).map((h) => h.id);
+  const rankChoices = (ids) => bans
+    ? ids.map((x) => banView(E.scoreHero(x, banCtx))).sort((p, q) => q.score - p.score)
+    : E.rankHeroes(ctx, { role }).filter((r) => ids.includes(r.heroId));
+  const ranked = rankChoices(options);
+  let choices = rshuffle(options).slice(0, diff.choices);
+  if (!choices.includes(ranked[0].heroId)) choices[0] = ranked[0].heroId; // the best answer is always offered
+  // Ban phase lists heroes by role (tank, damage, support), A to Z, so a hero is easy to find. Picks stay shuffled.
+  const ROLE_ORDER = { tank: 0, damage: 1, support: 2 };
+  choices = bans ? choices.sort((a, b) => ROLE_ORDER[E.hero[a].role] - ROLE_ORDER[E.hero[b].role] || E.hero[a].name.localeCompare(E.hero[b].name)) : rshuffle(choices);
+  return { m, side, allies, enemies, ctx, banCtx, bans, options, ranked, choices, rankChoices };
+}
 function newRound(kind = "challenge", quiet = false) {
   const isDaily = kind === "daily";
   const area = AREAS[kind];
@@ -1082,46 +1179,11 @@ function newRound(kind = "challenge", quiet = false) {
     if (daily.grades.length >= DAILY_ROUNDS) return renderDailyDone(daily);
     rand = seeded(`${daily.key}|${daily.grades.length}`);
   }
-  const rpick = (arr) => arr[Math.floor(rand() * arr.length)];
-  const rshuffle = (arr) => arr.map((x) => [rand(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-
-  const m = rpick(data.maps);
-  const side = SIDED.has(m.mode) ? rpick(["attack", "defense"]) : null;
-  if (isActive(kind)) setBackdrop(m.id);
-  // Each team has unique heroes, but the enemy team may mirror yours (as in the real game).
-  // Teammates avoid heroes from your pool when possible (not in daily, so it's the same for everyone).
   const poolIds = pools[activePool] || [];
-  const drawTeam = (avoid = new Set()) => {
-    const used = new Set();
-    return (r) => {
-      const free = byRole(r).filter((x) => !used.has(x.id));
-      const preferred = free.filter((x) => !avoid.has(x.id));
-      const h = rpick(preferred.length ? preferred : free);
-      used.add(h.id);
-      return h.id;
-    };
-  };
-  const bans = isBanPlay(play);
-  const youIndex = bans ? -1 : ROLE_SLOTS.indexOf(role);
-  const drawAlly = drawTeam(usePoolFor(mode, daily) ? new Set(poolIds) : new Set());
-  const allies = ROLE_SLOTS.map((r, i) => (i === youIndex ? null : drawAlly(r)));
-  const drawEnemy = drawTeam();
-  const enemies = ROLE_SLOTS.map((r) => drawEnemy(r));
-  const ctx = { rank: isDaily ? DAILY_RANK : $("rank").value, mapId: m.id, side, allies: allies.filter(Boolean), enemies };
-  const teammates = new Set(ctx.allies);
   const usePool = usePoolFor(mode, daily);
-  let options = byRole(role).filter((h) => !teammates.has(h.id) && (!usePool || poolIds.includes(h.id))).map((h) => h.id);
-  if (options.length < 2) options = byRole(role).filter((h) => !teammates.has(h.id)).map((h) => h.id); // safety net, teammates avoid your pool
-  // Ban phase: candidates are every hero not on your team, scored by how strong they'd be against your team.
-  const banCtx = bans ? { rank: ctx.rank, mapId: m.id, side: side ? (side === "attack" ? "defense" : "attack") : null, allies: [], enemies: allies } : null;
-  if (bans) options = heroes.filter((h) => !allies.includes(h.id)).map((h) => h.id);
-  const rankChoices = (ids) => bans
-    ? ids.map((x) => banView(E.scoreHero(x, banCtx))).sort((p, q) => q.score - p.score)
-    : E.rankHeroes(ctx, { role }).filter((r) => ids.includes(r.heroId));
-  const ranked = rankChoices(options);
-  let choices = rshuffle(options).slice(0, diff.choices);
-  if (!choices.includes(ranked[0].heroId)) choices[0] = ranked[0].heroId; // the best answer is always offered
-  choices = rshuffle(choices);
+  const { m, side, allies, enemies, ctx, bans, options, ranked, choices, rankChoices } =
+    drawPickRound({ rand, role, play, diff, rank: isDaily ? DAILY_RANK : $("rank").value, poolIds, usePool });
+  if (isActive(kind)) setBackdrop(m.id);
 
   root.dataset.map = m.id;
   const minis = (ids) => el("div", { className: "minis" }, ids.map((id, i) => id
@@ -1144,7 +1206,7 @@ function newRound(kind = "challenge", quiet = false) {
     : el("div", { className: "lineups" },
         el("div", { className: "panel lineup ally" }, el("h3", { textContent: "Your team" }), minis(allies)),
         el("div", { className: "panel lineup enemy" }, el("h3", { textContent: "Enemy team" }), minis(enemies))));
-  const totalRole = byRole(role).filter((h) => !teammates.has(h.id)).length;
+  const totalRole = byRole(role).filter((h) => !ctx.allies.includes(h.id)).length;
   const title = bans ? el("div", { className: "pick-title" }, "Ban ", el("span", { textContent: "one hero" }),
       el("small", { textContent: choices.length < options.length ? `${choices.length} of ${options.length} heroes this round, picked at random. The best ban is always included.` : "Every hero not on your team." }))
     : el("div", { className: "pick-title" }, "Pick your ", el("span", { textContent: ROLE_LABEL[role].toLowerCase() }),
@@ -1152,13 +1214,21 @@ function newRound(kind = "challenge", quiet = false) {
       : choices.length < totalRole ? el("small", { textContent: `${choices.length} of ${totalRole} ${ROLE_LABEL[role].toLowerCase()} heroes this round, picked at random. The best one is always included.` }) : null);
   root.append(title);
   const round = { kind, ctx, role, choices, diff, mode, play, daily, rankChoices, bans };
-  const grid = el("div", { className: "choices" });
-  choices.forEach((id, i) => {
-    const b = el("button", { className: "choice", style: `--i:${i}` }, portrait(id), E.hero[id].name);
+  const grid = el("div", { className: "choices" + (bans ? " by-role" : "") });
+  const choiceBtn = (id, i) => {
+    const b = el("button", { className: "choice", style: `--i:${Math.min(i, 12)}` }, portrait(id), E.hero[id].name);
     b.dataset.id = id;
     b.onclick = () => reveal(id, round, grid);
-    grid.append(b);
-  });
+    return b;
+  };
+  if (bans) {
+    for (const r of ["tank", "damage", "support"]) {
+      const ids = choices.filter((id) => E.hero[id].role === r);
+      if (ids.length) grid.append(el("section", { className: "role-group role-" + r },
+        el("h3", { className: "role-head" }, ROLE_LABEL[r], el("small", { textContent: ` ${ids.length}` })),
+        el("div", { className: "choices" }, ids.map(choiceBtn))));
+    }
+  } else choices.forEach((id, i) => grid.append(choiceBtn(id, i)));
   if (isTimedPlay(play)) {
     const bar = el("div", { className: "timer" }, el("i"), el("span", { textContent: TIME_LIMIT + "s" }));
     root.append(bar);
@@ -1236,7 +1306,7 @@ function reveal(id, round, grid) {
     id !== best.heroId ? el("div", { className: "section-label", textContent: round.bans ? "Best ban" : "Best pick" }) : null,
     id !== best.heroId ? resultCard(best, { open: true, grade: "S", i: 1, max }) : null,
     el("div", { className: "section-label", textContent: "All choices ranked" }),
-    ...ranked.map((r, i) => resultCard(r, { i: i + 2, max, why: round.bans ? null : { ctx, role, among: choices } })),
+    ...ranked.map((r, i) => resultCard(r, { i: Math.min(i + 2, 12), max, grade: E.gradeRanked(ranked, r.heroId), why: round.bans ? null : { ctx, role, among: choices } })),
     devMode && daily ? devLadder(round, ranked) : null,
   ].filter(Boolean);
   root.append(verdict, ...rest);
@@ -1277,6 +1347,62 @@ function renderDailyDone(daily) {
     el("div", { className: "row" }, copy, msg)));
   root.append(dailyLeaderboard(daily));
   if (daily.grades.filter((g) => g === "S" || g === "A").length >= 3) setTimeout(() => confetti(innerWidth / 2, innerHeight / 3, 200), 300);
+}
+
+// ---------- dev: daily answers ----------
+// Replays any day's daily (same seed as the real one) and lists every round's choices ranked, with grades,
+// reasons and why each pick beats the next. Only for dev accounts, and for local testing with ?dev on localhost.
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+async function openDevDaily() {
+  if (!devAllowed()) return;
+  const opt = (sel, list, v) => { for (const [k, t] of list) sel.append(el("option", { value: k, textContent: t, selected: k === v })); return sel; };
+  const day = el("input", { type: "date", value: todayKey(), ariaLabel: "Day" });
+  const mode = opt(el("select", { ariaLabel: "Mode" }), Object.entries(DAILY_MODE_NAME), $("d-mode").value);
+  const role = opt(el("select", { ariaLabel: "Role" }), Object.entries(ROLE_LABEL), $("d-role").value);
+  const diff = opt(el("select", { ariaLabel: "Difficulty" }), Object.entries(DAILY_DIFF_LABELS.picks), $("d-diff").value);
+  const shift = (n) => { const d = new Date(day.value + "T12:00"); d.setDate(d.getDate() + n); day.value = dayKey(d); draw(); };
+  const prev = el("button", { textContent: "◀ Day before", onclick: () => shift(-1) });
+  const next = el("button", { textContent: "Day after ▶", onclick: () => shift(1) });
+  const out = el("div", { className: "dev-rounds" });
+  const draw = async () => {
+    const dm = mode.value, anyRole = isBanPlay(dm) || dm === "skins";
+    role.closest("label").hidden = anyRole;
+    labelDiff(diff, DAILY_DIFF_LABELS[dm === "skins" ? "skins" : "picks"]);
+    const key = `${day.value}|${dm}|${anyRole ? "any" : role.value}|${diff.value}`;
+    out.replaceChildren(el("p", { className: "hint", textContent: `Seed ${key}. Matches what players see that day (the daily is always All ranks).` }));
+    if (dm === "skins") {
+      const sd = await loadSkins();
+      if (!sd) return out.append(el("p", { className: "hint", textContent: "Couldn't load the skin list." }));
+      for (let i = 0; i < DAILY_ROUNDS; i++) {
+        const { hero, skin, options } = drawSkin(sd, seeded(`${key}|${i}`));
+        out.append(el("div", { className: "panel dev-round" }, el("h3", { textContent: `Round ${i + 1}: ${hero.name}` }),
+          el("p", { className: "hint", textContent: `Skin: ${skin.name || skin.img.split("/").slice(-4, -3)[0]}. Choices: ${options.map((h) => h.name).join(", ")}.` })));
+      }
+      return;
+    }
+    const play = dm === "picks" ? "endless" : dm;
+    for (let i = 0; i < DAILY_ROUNDS; i++) {
+      const r = drawPickRound({ rand: seeded(`${key}|${i}`), role: role.value, play, diff: DIFF[diff.value], rank: DAILY_RANK });
+      const ranked = r.rankChoices(r.choices);
+      const round = { ctx: r.ctx, bans: r.bans };
+      const max = Math.max(1, ...ranked.map((x) => Math.abs(x.score)));
+      const cards = el("div", { className: "dev-cards" }, ranked.map((x, k) => resultCard(x, { open: k === 0, grade: E.gradeRanked(ranked, x.heroId), i: Math.min(k, 8), max })));
+      const ladder = devLadder(round, ranked); ladder.open = false;
+      out.append(el("details", { className: "panel dev-round", open: i === 0 },
+        el("summary", {}, el("b", { textContent: `Round ${i + 1}: ${r.m.name}` }),
+          el("span", { className: "tag", textContent: r.m.mode }), r.side ? el("span", { className: "tag " + r.side, textContent: r.side === "attack" ? "Attacking" : "Defending" }) : null,
+          el("span", { className: "dev-best" }, "Best: ", el("b", { textContent: E.hero[ranked[0].heroId].name }), ` · ${ranked.length} choices`)),
+        teamStrip("Your team", r.ctx.allies, "ally"), r.bans ? null : teamStrip("Enemy team", r.ctx.enemies, "enemy"),
+        cards, ladder));
+    }
+  };
+  for (const c of [day, mode, role, diff]) c.onchange = draw;
+  const field = (t, c) => el("label", {}, t, c);
+  openModal(el("div", { className: "dev-daily" },
+    el("h2", {}, el("span", { className: "dev-tag", textContent: "DEV" }), " Daily ", el("span", { textContent: "answers" })),
+    el("div", { className: "row dev-controls" }, field("Day", day), field("Mode", mode), field("Role", role), field("Difficulty", diff), prev, next),
+    out), "wide");
+  draw();
 }
 
 // ---------- daily leaderboard ----------
@@ -1621,8 +1747,16 @@ function newMapVoteRound(kind, { quiet = false, role }) {
   const options = [...maps.map((m) => ({ key: m.id, map: m, delta: mapDelta(heroId, m.id) })), { key: "random", map: null, delta: randomDelta(heroId) }];
   const ranked = [...options].sort((a, b) => b.delta - a.delta).map((o) => ({ heroId: o.key, score: Math.round(o.delta * 10), o }));
   const round = { kind, heroId, role, options, ranked, mode: "mapvote" };
+  // Your streak carries over when you switch heroes between votes: each vote is judged for the hero you're on.
+  // Switching while maps are on screen draws new maps, so it counts as skipping that vote and resets the streak.
   const change = el("button", { className: "ghost small", textContent: "Change hero" });
-  change.onclick = () => { sfx.click(); store.set("voteHero", { ...saved, [role]: null }); newMapVoteRound(kind, { role }); };
+  const skipping = () => AREAS[kind].state === "picking" && game.streak > 0;
+  change.title = "Switching heroes keeps your streak between votes. Switching now skips this vote and resets it.";
+  change.onclick = () => {
+    sfx.click();
+    if (skipping()) { game.streak = 0; store.set("game", game); renderBoard(["streak"]); }
+    store.set("voteHero", { ...saved, [role]: null }); newMapVoteRound(kind, { role });
+  };
   root.append(el("div", { className: "panel vote-head" }, portrait(heroId),
     el("div", { className: "vote-head-text" }, el("div", { className: "big", textContent: h.name }), el("span", { className: "hint", textContent: "is locked in. Which map do you vote for?" })), change));
   root.append(el("div", { className: "pick-title" }, "Vote for ", el("span", { textContent: "a map" }),
@@ -1632,7 +1766,7 @@ function newMapVoteRound(kind, { quiet = false, role }) {
     const img = o.map && mapImages[o.map.id]?.[0];
     const b = el("button", { className: "vote-card" + (o.map ? "" : " random"), style: `--i:${i}` },
       el("span", { className: "key-num", textContent: i + 1 }),
-      img ? el("img", { src: sized(img), alt: "", referrerPolicy: "no-referrer", loading: "lazy", onerror() { this.remove(); } }) : el("div", { className: "vote-dice", textContent: "?" }),
+      img ? artImg(img, { src: sized(img, 480), loading: "lazy" }) : el("div", { className: "vote-dice", textContent: "?" }),
       el("span", { className: "vote-name" }, el("b", { textContent: o.map ? o.map.name : "Random" }), el("small", { textContent: o.map ? o.map.mode : "Any map" })));
     b.dataset.id = o.key;
     b.onclick = () => castVote(o.key, round, grid);
@@ -1955,7 +2089,7 @@ function renderReport(calm = false) {
   body.append(el("div", { className: "map-tiles" }, rep.maps.map((m, i) => {
     const img = mapImages[m.mapId]?.[0];
     const tile = el("div", { className: "panel map-tile", style: `--i:${i}`, title: m.gap > 0.5 ? `Best overall: ${E.hero[m.top].name} (+${Math.round(m.gap * 10) / 10})` : "Your pool has the best pick here" },
-      img ? el("img", { className: "mt-img", src: sized(img), alt: "", referrerPolicy: "no-referrer", loading: "lazy", onerror() { this.remove(); } }) : null,
+      img ? artImg(img, { className: "mt-img", src: sized(img, 640), loading: "lazy" }) : null,
       el("div", { className: "mt-body" }, el("div", { className: "grade " + m.grade, textContent: m.grade }),
         el("div", { className: "mt-text" }, el("b", { textContent: E.map[m.mapId].name }), el("span", { textContent: `Play ${E.hero[m.best].name}` + (m.gap > 1 ? ` · ${E.hero[m.top].name} is better` : "") }))));
     return tile;
@@ -2032,8 +2166,7 @@ $("rank").addEventListener("change", () => { if ($("tab-report").classList.conta
 // ---------- hero pages ----------
 const TIER_SHORT = { All: "All", Bronze: "Br", Silver: "Si", Gold: "Go", Platinum: "Pl", Emerald: "Em", Diamond: "Di", Master: "Ma", Grandmaster: "GM" };
 function openModal(content, cls = "", onClose = null) {
-  let closed = false;
-  const close = () => { if (closed) return; closed = true; modal.classList.add("closing"); setTimeout(() => modal.remove(), 180); removeEventListener("keydown", onKey); onClose?.(); };
+  const close = trackSheet(() => { modal.classList.add("closing"); setTimeout(() => modal.remove(), 180); removeEventListener("keydown", onKey); onClose?.(); });
   const onKey = (e) => e.key === "Escape" && close();
   addEventListener("keydown", onKey);
   const x = el("button", { className: "icon-btn sheet-x", ariaLabel: "Close", textContent: "✕" });
@@ -2367,7 +2500,7 @@ function renderBestByMap() {
       .sort((a, b) => b.win - a.win).slice(0, 3);
     const img = mapImages[m.id]?.[0];
     grid.append(el("div", { className: "panel bymap-card", style: `--i:${Math.min(i, 20)}` },
-      img ? el("img", { className: "mt-img", src: sized(img), alt: "", referrerPolicy: "no-referrer", loading: "lazy", onerror() { this.remove(); } }) : null,
+      img ? artImg(img, { className: "mt-img", src: sized(img, 640), loading: "lazy" }) : null,
       el("div", { className: "bm-head" }, el("b", { textContent: m.name }), el("span", { className: "tag", textContent: m.mode })),
       el("div", { className: "bm-top" }, top.map((t, j) => {
         const key = `${m.id}|${t.id}`;

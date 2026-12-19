@@ -243,9 +243,20 @@ export function createEngine(data) {
   /**
    * Grade a pick within a ranked list. Uses the better of two views:
    *  - gap: how far below the best pick it is, relative to best-vs-worst spread
-   *  - place: #1 is always an S, #2 at least an A, #3 at least a B
+   *  - place: where it lands in the list, scaled to how many options there were.
+   *    #1 is always an S, #2 at least an A, #3 at least a B. With more options the bands widen:
+   *    out of ~50 heroes (Ban phase) the top 4 are S or A, then B, C and D bands, and only the
+   *    bottom third is an F. With 4 options the grades by place are S, A, B, C.
    */
   const GRADES = ["S", "A", "B", "C", "D", "F"];
+  // Share of the list (by place) that reaches each grade, best to worst. F is the rest.
+  const PLACE_BANDS = [0.06, 0.2, 0.4, 0.66];
+  function placeGrade(idx, n) {
+    if (idx === 0) return 0;
+    if (idx === 1) return 1;
+    for (let g = 0; g < PLACE_BANDS.length; g++) if (idx <= Math.max(g + 1, Math.ceil(n * PLACE_BANDS[g]))) return g + 1;
+    return 5;
+  }
   function gradeRanked(ranked, heroId) {
     const best = ranked[0], worst = ranked[ranked.length - 1];
     const idx = ranked.findIndex((r) => r.heroId === heroId);
@@ -253,8 +264,7 @@ export function createEngine(data) {
     if (idx === 0 || ranked[idx].score >= best.score) return "S"; // the top answer
     const r = (best.score - ranked[idx].score) / Math.max(1, best.score - worst.score);
     const gapG = r <= 0.1 ? 1 : r <= 0.25 ? 2 : r <= 0.45 ? 3 : r <= 0.65 ? 4 : 5;
-    const placeG = idx === 1 ? 1 : idx === 2 ? 2 : 5; // #2 is at least an A, #3 at least a B
-    return GRADES[Math.min(gapG, placeG)];
+    return GRADES[Math.min(gapG, placeGrade(idx, ranked.length))];
   }
 
   /** Grade a pick against the best available pick of that role. */

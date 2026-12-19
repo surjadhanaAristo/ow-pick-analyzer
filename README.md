@@ -97,7 +97,7 @@ Upload a scoreboard screenshot after a match, tap each hero icon to read it (you
 | **Comp** | Counterwatch | Fit with your team's poke, rush or dive style |
 | **Side** | Rule of thumb | Attack or defense lean on Escort and Hybrid maps |
 
-Grades compare your pick with the best option: the top answer is an **S**, #2 is at least an **A**, and #3 is at least a **B**.
+Grades compare your pick with the best option and scale with how many options there were. The top answer is always an **S**, #2 at least an **A** and #3 at least a **B**. With more options the bands widen: out of the ~45 heroes in a Ban phase, the top 4 are S or A, and only the bottom third is an F. A pick close to the best on score can grade higher than its place.
 
 ## 🔄 Data refresh
 
@@ -119,34 +119,11 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 Opening `index.html` directly won't work, because the page loads JSON files from `data/`.
 
-**Dev mode:** sign in (top right) with an account that has the `dev` role to turn on engine details, like why each Daily pick ranks above the next. The role is `app_metadata.role = "dev"`, set in Supabase (see "Sign-in setup" below). Everyone else never sees the option.
+### Accounts and the daily leaderboard
 
-### Account sync and daily leaderboard
+Signing in is optional. When you're signed in, your pools, priority stars, history, Infinite bests, today's dailies and your board name are saved to your account and merged across devices. Finishing a daily posts your score to **Today's board**; set a name and a **friend group code** in the account menu (or press "New code" and share it) to see your group's board.
 
-When you're signed in, your pools, priority stars, history, Infinite bests, today's dailies and your board name are saved to your account and merged across devices. History and dailies are combined; for everything else the most recently changed copy wins.
-
-Finishing a daily posts your score to **Today's board**. Set a name and a **friend group code** in the account menu (or press "New code" and share it), and the board shows your group or everyone.
-
-These need two tables. Run [`supabase/schema.sql`](supabase/schema.sql) once in Supabase (**SQL Editor > New query > Run**). It turns on Row Level Security, so each person can only read and write their own sync data and their own score row.
-
-### Sign-in setup (Supabase)
-
-Sign-in is off until `config.js` has a Supabase project URL and anon key. To turn it on:
-
-1. Create a free project at [supabase.com](https://supabase.com).
-2. **Authentication > Sign In / Providers**: make sure **Email** is enabled (magic links are on by default).
-3. **Authentication > URL Configuration**: set **Site URL** to `https://surjadhanaaristo.github.io/ow-pick-analyzer/` and add it to **Redirect URLs**, plus `http://localhost:8000/` for local testing.
-4. **Project Settings > API**: copy the **Project URL** and the **publishable** key (or legacy **anon public** key) into `config.js`. Both are meant to be public.
-5. Sign in once on the site with the developer's email, so the user exists.
-6. In the **SQL Editor**, give that account the dev role, then sign out and back in:
-
-```sql
-update auth.users
-set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "dev"}'::jsonb
-where email = 'DEV_EMAIL_HERE';
-```
-
-`app_metadata` can only be changed with the service key or SQL, so users can't give themselves the role. Dev mode only reveals extra engine details in the browser; there's no server data behind it. The Supabase JS library (v2.120.1, MIT) is vendored in `vendor/` and only downloads once sign-in is configured.
+Running your own copy? Sign-in is off until `config.js` has a Supabase project. The one-time setup is in [supabase/README.md](supabase/README.md).
 
 ## ✅ Smoke test
 
