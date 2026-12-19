@@ -943,3 +943,4 @@ select:hover, input:hover { border-color: rgba(255, 127, 150, 0.45); }
 .grade.mark { font-family: "Nunito", sans-serif; font-weight: 800; }
 .grade.mark.ok { background: var(--good); color: #10301a; box-shadow: 0 0 14px rgba(158, 230, 168, 0.45); }
 .grade.mark.no { background: var(--bad); color: #3a0f0b; }
+.confirm-sheet { max-width: 460px; } .confirm h2 span { background: var(--brand-text); -webkit-background-clip: text; background-clip: text; color: transparent; } .confirm .row { margin-top: 14px; }

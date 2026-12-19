@@ -700,7 +700,6 @@ const SURVIVES = (g) => "SAB".includes(g);
 const game = Object.assign({ score: 0, streak: 0, best: 0, rounds: 0, key: "" }, store.get("game", {}));
 let roundHistory = store.get("history", []);
 $("g-role").value = store.get("gRole", "damage");
-$("g-pool").addEventListener("change", () => setActivePool($("g-pool").value));
 $("g-mode").value = ["endless", "timed", "timedban", "bans", "infinite", "skins", "mapvote"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
 $("d-mode").value = ["picks", "bans", "timed", "timedban", "skins"].includes(store.get("dMode")) ? store.get("dMode") : "picks";
 $("g-diff").value = store.get("gDiff", "normal");
@@ -1000,6 +999,7 @@ function newRound(kind = "challenge", quiet = false) {
   let daily = null;
   if (isDaily) {
     daily = dailyState();
+    AREAS.daily.key = daily.key;
     renderDailyBoard(daily);
     if (daily.grades.length >= DAILY_ROUNDS) return renderDailyDone(daily);
     rand = seeded(`${daily.key}|${daily.grades.length}`);
@@ -1263,8 +1263,36 @@ $("g-restart").onclick = () => {
   resetRun(); newRound("challenge");
   if (log.length) openModal(runReview(log), "review-sheet");
 };
-for (const id of ["g-mode", "g-role", "g-diff"]) $(id).addEventListener("change", () => newRound("challenge"));
-for (const id of ["d-mode", "d-role", "d-diff"]) $(id).addEventListener("change", () => newRound("daily"));
+// Switching mode (or role, difficulty, pool) mid-run starts a new run, so ask first unless turned off.
+function confirmSwitch(kind, id, onYes, onNo) {
+  const daily = kind === "daily";
+  const done = daily ? (store.get("dailies", {})[AREAS.daily.key]?.grades.length || 0) : 0;
+  const midRun = daily ? done > 0 && done < DAILY_ROUNDS : game.rounds > 0 && !game.over && (id === "g-pool" || game.key !== runKey());
+  if (!midRun || store.get(daily ? "noWarnDaily" : "noWarnRun", false)) return onYes();
+  let answered = false;
+  const skip = el("label", { className: "check" }, el("input", { type: "checkbox" }), " Don't show this again");
+  const yes = el("button", { className: "primary", textContent: daily ? "Switch" : "Switch and start over" });
+  const no = el("button", { textContent: daily ? "Keep playing" : "Keep my run" });
+  const box = el("div", { className: "confirm" },
+    el("h2", {}, daily ? "Leave this " : "Start a ", el("span", { textContent: daily ? "daily?" : "new run?" })),
+    el("p", { textContent: daily
+      ? `You're ${done} of ${DAILY_ROUNDS} rounds into this daily. Your progress is saved, so you can switch back and finish it later today.`
+      : `Switching now resets your score (${game.score}) and streak (${game.streak}) after ${game.rounds} round${game.rounds === 1 ? "" : "s"}. The rounds you played stay in Recent rounds.` }),
+    skip, el("div", { className: "row" }, yes, no));
+  const close = openModal(box, "confirm-sheet", () => { if (!answered) onNo(); });
+  yes.onclick = () => { answered = true; if (skip.firstChild.checked) store.set(daily ? "noWarnDaily" : "noWarnRun", true); close(); onYes(); };
+  no.onclick = () => { close(); };
+}
+function guardSelects(kind, ids, apply) {
+  const prev = Object.fromEntries(ids.map((id) => [id, $(id).value]));
+  for (const id of ids) $(id).addEventListener("change", () => {
+    const next = $(id).value;
+    // The pool select is also set by other tabs, so its "previous" value is always the active pool.
+    confirmSwitch(kind, id, () => { prev[id] = next; apply(id); }, () => { $(id).value = id === "g-pool" ? activePool : prev[id]; });
+  });
+}
+guardSelects("challenge", ["g-mode", "g-role", "g-diff", "g-pool"], (id) => (id === "g-pool" ? setActivePool($("g-pool").value) : newRound("challenge")));
+guardSelects("daily", ["d-mode", "d-role", "d-diff"], () => newRound("daily"));
 $("rank").addEventListener("change", () => { if (game.key !== runKey()) newRound("challenge", true); });
 // Space (or Enter) starts the next round once a pick is revealed.
 addEventListener("keydown", (e) => {
@@ -1403,6 +1431,7 @@ async function newSkinRound(kind, { quiet = false, diffKey = "normal" } = {}) {
   let rand = Math.random, daily = null;
   if (isDaily) {
     daily = dailyState();
+    AREAS.daily.key = daily.key;
     renderDailyBoard(daily);
     if (daily.grades.length >= DAILY_ROUNDS) return renderDailyDone(daily);
     rand = seeded(`${daily.key}|${daily.grades.length}`);
@@ -1806,8 +1835,9 @@ $("rank").addEventListener("change", () => { if ($("tab-report").classList.conta
 
 // ---------- hero pages ----------
 const TIER_SHORT = { All: "All", Bronze: "Br", Silver: "Si", Gold: "Go", Platinum: "Pl", Emerald: "Em", Diamond: "Di", Master: "Ma", Grandmaster: "GM" };
-function openModal(content, cls = "") {
-  const close = () => { modal.classList.add("closing"); setTimeout(() => modal.remove(), 180); removeEventListener("keydown", onKey); };
+function openModal(content, cls = "", onClose = null) {
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; modal.classList.add("closing"); setTimeout(() => modal.remove(), 180); removeEventListener("keydown", onKey); onClose?.(); };
   const onKey = (e) => e.key === "Escape" && close();
   addEventListener("keydown", onKey);
   const x = el("button", { className: "icon-btn sheet-x", ariaLabel: "Close", textContent: "✕" });
