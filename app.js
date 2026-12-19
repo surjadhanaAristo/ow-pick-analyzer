@@ -2,7 +2,7 @@ import { createEngine } from "./engine.js?v=20";
 import { analyzePool } from "./analysis.js?v=20";
 import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=20";
 import { enhanceAll, enhanceSelect } from "./select.js?v=20";
-import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips } from "./kit.js?v=20";
+import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=20";
 import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=20";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
@@ -33,6 +33,7 @@ let storeHook = null; // account sync listens here
 const data = await (await fetch("data/ow-data.json")).json();
 const mapImages = await fetch("data/map-images.json").then((r) => r.json()).catch(() => ({}));
 const prevStats = await fetch("data/prev-stats.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const mapTraits = await fetch("data/map-traits.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 data.wiki = await fetch("data/wiki-matchups.json").then((r) => (r.ok ? r.json() : null)).catch(() => null); // see engine matchup()
 const E = createEngine(data);
 const heroes = data.heroes;
@@ -1630,11 +1631,12 @@ async function castVote(key, round, grid) {
   const explain = el("div", { className: "vote-explain" }, el("p", { className: "hint", textContent: `Each % is how ${h.name}'s win rate on that map compares with their ${all ?? "?"}% on all maps (all ranks). Random is the average over every map, since the game could land anywhere.` }),
     ranked.map((r, i) => {
       const o = r.o;
-      let tips;
+      let tips, fit = [];
       if (o.map) {
         const ms = data.stats.byMap[o.map.id]?.[heroId]?.win;
         const statLine = ms != null ? `**${ms}%** win rate on ${o.map.name} vs **${all}%** on all maps (${signed1(o.delta)}).` : `No win rate for ${h.name} on ${o.map.name} yet.`;
-        tips = mapTips(h, o.map, kit, statLine, CONTROL_POINTS[o.map.id]).slice(0, 4);
+        tips = mapTips(h, o.map, kit, statLine, CONTROL_POINTS[o.map.id]).slice(0, 2);
+        fit = mapFit(h, o.map, kit, mapTraits[o.map.id]);
       } else {
         const ds = data.maps.map((m) => ({ m, d: mapDelta(heroId, m.id) })).sort((a, b) => b.d - a.d);
         tips = [`**Average ${signed1(o.delta)}%.** Random can land on any of ${ds.length} maps.`,
@@ -1647,7 +1649,10 @@ async function castVote(key, round, grid) {
           o.map ? el("span", { className: "tag", textContent: o.map.mode }) : null,
           el("span", { className: "vote-delta " + (o.delta >= 0 ? "up" : "down"), textContent: signed1(o.delta) + "%" }),
           r.heroId === key ? el("span", { className: "tag daily", textContent: "Your vote" }) : null),
-        el("ul", { className: "htp" }, tips.map((x) => el("li", {}, ...rich(x)))));
+        el("ul", { className: "htp" }, tips.map((x) => el("li", {}, ...rich(x)))),
+        fit.length ? el("div", { className: "fit-head", textContent: `Why ${h.name} fits ${o.map.name} (or doesn't)` }) : null,
+        fit.length ? el("ul", { className: "fit-list" }, fit.map((f) => el("li", { className: f.good === true ? "ok" : f.good === false ? "no" : "mid" },
+          el("span", { className: "fit-mark", textContent: f.good === true ? "✓" : f.good === false ? "✗" : "•", ariaHidden: "true" }), el("span", {}, ...rich(f.text))))) : null);
     }));
   $(AREAS[round.kind].root).querySelector(".vote-result").replaceChildren(verdict, explain);
   renderHistory();

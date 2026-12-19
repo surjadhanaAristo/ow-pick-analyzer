@@ -952,3 +952,12 @@ select:hover, input:hover { border-color: rgba(255, 127, 150, 0.45); }
 .prio-badge.p3 { background: rgba(255, 193, 120, 0.18); color: #ffd29a; }
 .prio-badge.p2 { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
 .prio-badge.p1 { background: rgba(255, 255, 255, 0.04); color: var(--muted); opacity: 0.8; }
+
+/* Map vote: why the hero fits each map */
+.fit-head { margin: 10px 0 4px; font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.fit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fit-list li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; align-items: start; line-height: 1.45; }
+.fit-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: .75rem; font-weight: 800; margin-top: 1px; }
+.fit-list li.ok .fit-mark { background: rgba(80, 200, 120, .18); color: #5fd38a; }
+.fit-list li.no .fit-mark { background: rgba(240, 90, 90, .18); color: #f07a7a; }
+.fit-list li.mid .fit-mark { background: rgba(255, 255, 255, .08); color: var(--muted); }
