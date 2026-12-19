@@ -33,14 +33,15 @@ Set the map, side, rank and both teams. Your hero pool is ranked and graded from
 <td width="50%" valign="top">
 
 ### 🎲 Challenge
-You get a random map and teams, and you pick the best hero from your pool. Rounds give points and build streaks, and each finished run gets a review of the picks you missed. Modes:
-- **Endless**, **Timed pick** and **Timed ban** (15 seconds each), using the pool you choose right in the Challenge tab
+You get a random map and teams, and you pick the best hero from your pool (set right in the Challenge tab). Rounds give points and build streaks, and each finished run reviews the picks you missed. Modes:
+- **Endless**: untimed rounds, as many as you like
+- **Timed pick** and **Timed ban**: 15 seconds per round
 - **Ban phase**: ban the hero who would hurt your team most
-- **Map vote**: lock in a hero from your pool, then vote for the best of 3 maps + Random, as in the game. The vote is scored by that hero's win rate on each map, and each map explains why it fits your hero or not: range vs sightlines, high ground, chokes and flank routes, and the objective type
-- **Perk pick**: you get a hero from your pool, a map and both teams. Pick the minor and major perk that fit best, then see why
-- **Infinite**: every hero, Easy/Normal/Hard, and the run ends at your first pick below B
-- **Skins**: guess the hero from a cropped skin (Easy/Medium/Hard = about 40%/22%/12% of the image). The crop is drawn on a canvas aimed at the hero, so there's no image to drag out or open
-- **Daily**: the same 5 rounds for everyone, in Picks, Ban phase, Timed pick, Timed ban or Skins, so you can compare scores with friends
+- **Map vote**: vote for the best map for your hero, and see why each map fits or doesn't
+- **Perk pick**: choose the minor and major perk that fit the comps
+- **Infinite**: every hero, and the run ends at your first pick below B
+- **Skins**: guess the hero from a cropped skin
+- **Daily**: the same 5 rounds for everyone, so you can compare scores with friends
 
 </td>
 </tr>
@@ -82,6 +83,8 @@ Upload a scoreboard screenshot after a match, tap each hero icon to read it (you
 
 > 📱 **Install it like an app:** tap the ⤓ button in the header. On iPhone, use Safari's Share menu and then **Add to Home Screen**. Once installed, it opens full screen and works offline.
 
+> 👥 **Accounts and the daily board:** Signing in is optional. When you're signed in, your pools, priority stars, history, Infinite bests, today's dailies and your board name are saved to your account and merged across devices. Finishing a daily posts your score to **Today's board**; set a name and a **friend group code** in the account menu (or press "New code" and share it) to see your group's board.
+
 ---
 
 ## 🧮 How picks are scored
@@ -119,11 +122,9 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 Opening `index.html` directly won't work, because the page loads JSON files from `data/`.
 
-### Accounts and the daily leaderboard
+### Accounts (optional)
 
-Signing in is optional. When you're signed in, your pools, priority stars, history, Infinite bests, today's dailies and your board name are saved to your account and merged across devices. Finishing a daily posts your score to **Today's board**; set a name and a **friend group code** in the account menu (or press "New code" and share it) to see your group's board.
-
-Running your own copy? Sign-in is off until `config.js` has a Supabase project. The one-time setup is in [supabase/README.md](supabase/README.md).
+Sign-in is off until `config.js` has a Supabase project. The one-time setup, including the `dev` role for the Daily answers tool, is in [supabase/README.md](supabase/README.md).
 
 ## ✅ Smoke test
 
