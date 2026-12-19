@@ -86,7 +86,7 @@ There's also a side-by-side **compare** and a **patch changes** view that shows 
 |---|---|---|
 | **Rank** | Blizzard official stats | Win rate at your rank (50% is even) |
 | **Map** | Blizzard official stats | How the hero does on this map compared with all maps |
-| **Matchups** | Counterwatch | Counter ratings against each enemy |
+| **Matchups** | Counterwatch, checked against the Overwatch Wiki | Counter ratings against each enemy. Where the wiki rates a matchup the opposite way, the two are averaged and the hero page says the sources disagree |
 | **Duos** | Counterwatch | Win rate when paired with each teammate (capped) |
 | **Comp** | Counterwatch | Fit with your team's poke, rush or dive style |
 | **Side** | Rule of thumb | Attack or defense lean on Escort and Hybrid maps |
@@ -115,6 +115,14 @@ Opening `index.html` directly won't work, because the page loads JSON files from
 
 **Dev mode:** sign in (top right) with an account that has the `dev` role to turn on engine details, like why each Daily pick ranks above the next. The role is `app_metadata.role = "dev"`, set in Supabase (see "Sign-in setup" below). Everyone else never sees the option.
 
+### Account sync and daily leaderboard
+
+When you're signed in, your pools, priority stars, history, Infinite bests, today's dailies and your board name are saved to your account and merged across devices. History and dailies are combined; for everything else the most recently changed copy wins.
+
+Finishing a daily posts your score to **Today's board**. Set a name and a **friend group code** in the account menu (or press "New code" and share it), and the board shows your group or everyone.
+
+These need two tables. Run [`supabase/schema.sql`](supabase/schema.sql) once in Supabase (**SQL Editor > New query > Run**). It turns on Row Level Security, so each person can only read and write their own sync data and their own score row.
+
 ### Sign-in setup (Supabase)
 
 Sign-in is off until `config.js` has a Supabase project URL and anon key. To turn it on:
@@ -133,6 +141,15 @@ where email = 'DEV_EMAIL_HERE';
 ```
 
 `app_metadata` can only be changed with the service key or SQL, so users can't give themselves the role. Dev mode only reveals extra engine details in the browser; there's no server data behind it. The Supabase JS library (v2.120.1, MIT) is vendored in `vendor/` and only downloads once sign-in is configured.
+
+## ✅ Smoke test
+
+Every pull request runs `tests/smoke.mjs` (GitHub Actions, `.github/workflows/smoke.yml`): it opens every tab, every Challenge mode and every Daily mode at desktop and phone size, makes a pick, and fails on any page error or missing result. To run it locally:
+
+```bash
+npm install --no-save playwright && npx playwright install chromium
+python3 -m http.server 8765 & node tests/smoke.mjs
+```
 
 ## 🙏 Credits
 
