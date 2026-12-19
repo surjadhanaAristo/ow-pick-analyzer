@@ -91,7 +91,7 @@ There's also a side-by-side **compare** and a **patch changes** view that shows 
 | **Comp** | Counterwatch | Fit with your team's poke, rush or dive style |
 | **Side** | Rule of thumb | Attack or defense lean on Escort and Hybrid maps |
 
-Grades compare your pick with the best option: the top answer is an **S**, #2 is at least a **B**, and #3 is at least a **C**.
+Grades compare your pick with the best option: the top answer is an **S**, #2 is at least an **A**, and #3 is at least a **B**.
 
 ## 🔄 Data refresh
 

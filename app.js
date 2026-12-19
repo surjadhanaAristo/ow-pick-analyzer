@@ -751,12 +751,17 @@ function renderBoard(changed = []) {
   $("g-streak-box").classList.toggle("on-fire", game.streak >= 3);
   store.set("game", game);
 }
+// Skins rounds are right or wrong, not graded: they're stored as S/F but shown as ✓/✗.
+const isSkinsKey = (key) => key?.split("|")[1] === "skins";
+const gradeTile = (g, skins, props = {}) => skins && g
+  ? el("div", { ...props, className: "grade mark " + (g === "S" ? "ok" : "no"), textContent: g === "S" ? "✓" : "✗", title: g === "S" ? "Correct" : "Wrong" })
+  : el("div", { ...props, className: "grade " + (g || "empty"), textContent: g || "·" });
 function renderDailyBoard(d) {
   $("d-round-no").textContent = `${Math.min(d.grades.length + 1, DAILY_ROUNDS)} / ${DAILY_ROUNDS}`;
   $("d-points").textContent = d.points;
   const g = $("d-grades");
   g.innerHTML = "";
-  for (let i = 0; i < DAILY_ROUNDS; i++) g.append(el("div", { className: "grade " + (d.grades[i] || "empty"), textContent: d.grades[i] || "·" }));
+  for (let i = 0; i < DAILY_ROUNDS; i++) g.append(gradeTile(d.grades[i], isSkinsKey(d.key)));
 }
 const MODE_NAME = { endless: "Endless", timed: "Timed pick", timedban: "Timed ban", bans: "Ban phase", infinite: "Infinite", daily: "Daily", mapvote: "Map vote" };
 const signed1 = (n) => (n > 0 ? "+" : n < 0 ? "−" : "±") + Math.abs(Math.round(n * 10) / 10);
@@ -1177,7 +1182,7 @@ function renderDailyDone(daily) {
   const [date, dm, role, dk = "normal"] = daily.key.split("|");
   const anyRole = role === "any";
   const dn = (dm === "skins" ? SKIN_DNAME : DNAME)[dk];
-  const share = `Pickwise daily ${DAILY_MODE_NAME[dm].toLowerCase()} ${date} (${anyRole ? "" : ROLE_LABEL[role] + ", "}${dn}): ${daily.grades.join(" ")} · ${daily.points} pts`;
+  const share = `Pickwise daily ${DAILY_MODE_NAME[dm].toLowerCase()} ${date} (${anyRole ? "" : ROLE_LABEL[role] + ", "}${dn}): ${dm === "skins" ? daily.grades.map((g) => (g === "S" ? "✅" : "❌")).join("") : daily.grades.join(" ")} · ${daily.points} pts`;
   const copy = el("button", { className: "primary", textContent: "Copy my result" });
   const msg = el("span", { className: "hint" });
   copy.onclick = async () => {
@@ -1188,7 +1193,7 @@ function renderDailyDone(daily) {
   const what = dm === "skins" ? "skins" : isBanPlay(dm) ? "ban phases" : `${ROLE_LABEL[role].toLowerCase()} scenarios`;
   root.append(el("div", { className: "panel daily-done" },
     el("h2", { textContent: `Daily ${DAILY_MODE_NAME[dm].toLowerCase()} complete` }),
-    el("div", { className: "daily-grades" }, daily.grades.map((g, i) => el("div", { className: "grade " + g, style: `--i:${i}`, textContent: g }))),
+    el("div", { className: "daily-grades" }, daily.grades.map((g, i) => gradeTile(g, dm === "skins", { style: `--i:${i}` }))),
     el("div", { className: "daily-points", textContent: `${daily.points} points` }),
     el("p", { className: "hint", textContent: `Everyone gets the same 5 ${what} on ${dn} today, so compare with your friends. A new one starts at midnight. Today's ${otherModes.join(", ").replace(/, ([^,]*)$/, " and $1")} dailies are waiting too.` }),
     el("div", { className: "row" }, copy, msg)));
@@ -1236,7 +1241,7 @@ function dailyLeaderboard(daily) {
     }
     box.append(el("ol", { className: "board-list" }, rows.map((r, i) => el("li", { className: r.user_id === session.user.id ? "me" : "", style: `--i:${i}` },
       el("span", { className: "board-n", textContent: i + 1 }), el("b", { textContent: r.name }),
-      el("span", { className: "board-grades" }, [...(r.grades || "")].map((g) => el("i", { className: "grade " + g, textContent: g }))),
+      el("span", { className: "board-grades" }, [...(r.grades || "")].map((g) => isSkinsKey(daily.key) ? el("i", { className: "grade mark " + (g === "S" ? "ok" : "no"), textContent: g === "S" ? "✓" : "✗" }) : el("i", { className: "grade " + g, textContent: g }))),
       el("span", { className: "board-pts", textContent: r.points })))));
     if (rows.length === 1) box.append(el("p", { className: "hint", textContent: boardView === "group" ? "You're the first in your group today. Share the code with friends!" : "You're the first today." }));
   };
@@ -1459,7 +1464,7 @@ function answerSkin(id, round, { grid, frame, zoom }) {
   const next = el("button", { className: "primary next-btn", textContent: dailyDone ? "See daily results" : "Next skin" });
   next.onclick = () => goNext(round.kind);
   $(area.root).querySelector(".skin-result").replaceChildren(el("div", { className: "panel verdict" + (right ? "" : " shake") },
-    el("div", { className: "grade " + grade, textContent: right ? "✓" : "✗" }),
+    el("div", { className: "grade mark " + (right ? "ok" : "no"), textContent: right ? "✓" : "✗" }),
     el("div", {}, el("div", { className: "title", textContent: right ? `Yes, it's ${h.name}! +${pts}` : `It was ${h.name}` }),
       el("div", { className: "hint", textContent: right ? (!daily && game.streak >= 3 ? `${game.streak} in a row!` : "Nice eye.") : `You picked ${E.hero[id].name}.${daily ? "" : " Streak reset."}` })),
     el("div", { className: "next-wrap" }, next, el("div", { className: "kbd-hint", textContent: "or press Space" }))));

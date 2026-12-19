@@ -243,7 +243,7 @@ export function createEngine(data) {
   /**
    * Grade a pick within a ranked list. Uses the better of two views:
    *  - gap: how far below the best pick it is, relative to best-vs-worst spread
-   *  - place: #1 is always an S, #2 at least a B, #3 at least a C (when there are 4+ options)
+   *  - place: #1 is always an S, #2 at least an A, #3 at least a B
    */
   const GRADES = ["S", "A", "B", "C", "D", "F"];
   function gradeRanked(ranked, heroId) {
@@ -253,7 +253,7 @@ export function createEngine(data) {
     if (idx === 0 || ranked[idx].score >= best.score) return "S"; // the top answer
     const r = (best.score - ranked[idx].score) / Math.max(1, best.score - worst.score);
     const gapG = r <= 0.1 ? 1 : r <= 0.25 ? 2 : r <= 0.45 ? 3 : r <= 0.65 ? 4 : 5;
-    const placeG = ranked.length >= 4 && idx <= 2 ? idx + 1 : 5; // #2 at least B, #3 at least C
+    const placeG = idx === 1 ? 1 : idx === 2 ? 2 : 5; // #2 is at least an A, #3 at least a B
     return GRADES[Math.min(gapG, placeG)];
   }
 

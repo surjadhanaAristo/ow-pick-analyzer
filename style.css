@@ -939,3 +939,7 @@ select:hover, input:hover { border-color: rgba(255, 127, 150, 0.45); }
 .board-prof { display: grid; gap: 10px; padding: 12px 14px; margin: 12px 0; }
 .board-prof label { display: grid; } .board-prof .row { display: flex; gap: 8px; } .board-prof .row input { flex: 1; }
 @media (max-width: 760px) { .board-list li { grid-template-columns: 24px minmax(0, 1fr) 46px; } .board-grades { grid-column: 2; grid-row: 2; } .board-pts { grid-row: 1 / span 2; grid-column: 3; } }
+/* skins: right/wrong marks instead of grades */
+.grade.mark { font-family: "Nunito", sans-serif; font-weight: 800; }
+.grade.mark.ok { background: var(--good); color: #10301a; box-shadow: 0 0 14px rgba(158, 230, 168, 0.45); }
+.grade.mark.no { background: var(--bad); color: #3a0f0b; }
