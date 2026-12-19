@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#140f1d">
+<!-- The wiki's image host refuses pictures requested with another site's address, so send none (some phone browsers start the download before the per-picture setting applies). -->
+<meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -14,7 +16,7 @@
 <title>Pickwise: hero picks for Overwatch</title>
 <meta name="description" content="Pickwise ranks your hero pool for the map and both team comps, with reasons, and trains your picks with challenges and dailies.">
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 <div class="aurora"></div><div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
@@ -129,6 +131,7 @@
         <option value="normal">Normal (8 choices)</option>
         <option value="hard" selected>Hard (every hero)</option>
       </select></label>
+      <button id="d-dev" class="dev-open" type="button" hidden><span class="dev-tag">DEV</span> Answers</button>
       <p class="hint daily-rules">5 rounds, the same for everyone today, always at <b>All ranks</b>. Every mode, role and difficulty has its own daily (Ban phase and Skins skip the role). Resets at midnight.</p>
     </div>
     <div class="scoreboard daily-board">
@@ -225,6 +228,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 </body>
 </html>
