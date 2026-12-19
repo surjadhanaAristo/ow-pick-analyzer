@@ -14,7 +14,7 @@
 <title>Pickwise: hero picks for Overwatch</title>
 <meta name="description" content="Pickwise ranks your hero pool for the map and both team comps, with reasons, and trains your picks with challenges and dailies.">
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <div class="aurora"></div><div class="backdrop"></div><div class="backdrop"></div><div class="vignette"></div>
@@ -29,6 +29,7 @@
     <button data-tab="maps">Maps</button>
     <button data-tab="report">Pool report</button>
     <button data-tab="heroes">Heroes</button>
+    <button data-tab="review">Review</button>
     <button data-tab="pools">My pools</button>
   </nav>
   <div class="header-right">
@@ -60,6 +61,7 @@
       <div class="panel team enemy"><h3>Enemy team</h3><div id="c-enemies"></div></div>
     </div>
     <div class="panel swap" id="c-swap"></div>
+    <div class="panel perks" id="c-perks"></div>
     <div class="panel plan" id="c-plan"></div>
     <div class="results">
       <div class="results-head">
@@ -85,6 +87,7 @@
         <option value="infinite">Infinite</option>
         <option value="skins">Skins</option>
         <option value="mapvote">Map vote</option>
+        <option value="perkpick">Perk pick</option>
       </select></label>
       <label hidden>Difficulty <select id="g-diff">
         <option value="easy">Easy (4)</option>
@@ -185,6 +188,25 @@
     <div id="h-grid"></div>
   </section>
 
+  <!-- POST-MATCH REVIEW -->
+  <section id="tab-review" class="tab">
+    <h2 class="rep-h">Post-match <span>review</span></h2>
+    <div class="panel rv-intro">
+      <p>Upload a screenshot of the end-of-match scoreboard (the Tab screen). Tap each hero icon to read it, check the teams, then see how your pick rated against the current meta for that map and those teams.</p>
+      <div class="row">
+        <label class="file-btn" tabindex="0">Upload screenshot<input type="file" id="rv-file" accept="image/*" hidden></label>
+        <button id="rv-manual">Fill in the teams by hand</button>
+        <button id="rv-reset" class="ghost">Start over</button>
+      </div>
+      <details class="rv-bt">
+        <summary>Can it pull my matches by BattleTag instead?</summary>
+        <div id="rv-bt-body"></div>
+      </details>
+    </div>
+    <div id="rv-work"></div>
+    <div id="rv-result"></div>
+  </section>
+
   <!-- POOLS -->
   <section id="tab-pools" class="tab">
     <div class="row">
@@ -203,6 +225,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 </body>
 </html>

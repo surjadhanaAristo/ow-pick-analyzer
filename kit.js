@@ -162,3 +162,55 @@ export function mapTips(h, m, kit, stat, points) {
   if (points?.length) tips.push(`**The points:** ${points.join(", ")}. Each round is on a different one, so learn the cover on each.`);
   return tips;
 }
+
+// ---------- why a hero fits a map: sightlines, high ground, chokes, flanks, open space ----------
+// t = hand-written traits from data/map-traits.json. Returns [{ good: true|false|null, text }].
+// Hand fixes where reading the kit text gets a hero's fighting range wrong.
+const RANGE_FIX = { tracer: "short", sombra: "short", venture: "short", doomfist: "short", "wrecking-ball": "short", roadhog: "short", moira: "short",
+  mei: "mid", mercy: "mid", torbjorn: "mid", kiriko: "mid", lucio: "mid", juno: "mid", lifeweaver: "mid", baptiste: "mid", illari: "mid" };
+export function mapFit(h, m, kit, t) {
+  if (!t) return [];
+  kit = kit && kit.tags ? kit : { tags: {} };
+  const out = [];
+  const s = h.style || {};
+  const w = kit?.weapon || {};
+  let longRange = w.long || (s.poke >= 85 && !w.melee);
+  const shortRange = !longRange && (w.melee || w.beam || /shotgun|scatter|spread/i.test(kit?.weaponName || "") || (s.rush >= 85 && s.poke < 60));
+  const vertical = has(kit, "flight") || (has(kit, "mobility") && /jump|grapple|wall|leap|jet|rocket|hover|glide|climb|blink|teleport/i.test(tool(kit, "mobility") || ""));
+  const flier = has(kit, "flight");
+  const diver = s.dive >= 80 || h.subrole === "flanker" || h.subrole === "initiator";
+  const choker = has(kit, "barrier") || has(kit, "cc") || has(kit, "antiheal") || w.projectile;
+  const range = RANGE_FIX[h.id] || (longRange ? "long" : shortRange ? "short" : "mid");
+  longRange = range === "long";
+  // Sightlines and range
+  if (t.sight === 3 && range === "long") out.push({ good: true, text: `**Long sightlines suit ${h.name}.** ${m.name} has long lanes, and ${kit?.weaponName || "their weapon"} wins fights from range before enemies can close in.` });
+  else if (t.sight === 3 && range === "short") out.push({ good: false, text: `**Long sightlines hurt ${h.name}.** ${h.name} fights up close, but ${m.name} has long lanes where enemies can shoot from far away. Use cover and corners to get close.` });
+  else if (t.sight === 1 || t.open === 1) {
+    if (range === "short") out.push({ good: true, text: `**Tight spaces suit ${h.name}.** ${m.name} has narrow streets and corners, so fights happen up close where ${h.name} is strongest.` });
+    else if (range === "long") out.push({ good: false, text: `**Few long lanes for ${h.name}.** ${m.name} is tight and twisty, so there are fewer spots to shoot from range. Hold the few long angles there are.` });
+  } else if (range === "mid") out.push({ good: t.sight === 2 ? true : null, text: `**Mid range fits ${m.name}.** ${h.name} is best at medium distance, and ${m.name} has ${t.sight === 2 ? "plenty of" : "some"} fights at that range around corners and open courtyards.` });
+  else if (range !== "mid") out.push({ good: null, text: `**Mixed ranges.** ${m.name} has both long lanes and close corners, so ${h.name} should pick fights at ${range === "long" ? "a distance" : "corners and doors"}.` });
+  // High ground
+  if (t.high === 3 && flier) out.push({ good: true, text: `**Lots of high ground, and ${h.name} can fly.** ${tool(kit, "flight")} gets ${h.name} onto ledges and over chokes that others have to walk around.` });
+  else if (t.high === 3 && vertical) out.push({ good: true, text: `**Lots of high ground to reach.** ${tool(kit, "mobility")} lets ${h.name} take the high ledges on ${m.name}, which win most fights here.` });
+  else if (t.high === 3 && range === "long") out.push({ good: null, text: `**Take the high ground early.** ${m.name} has big high ground; walk up before the fight so ${h.name} can shoot down from it.` });
+  else if (t.high === 3) out.push({ good: false, text: `**High ground ${h.name} can't easily reach.** Enemies on ${m.name}'s ledges can shoot down at ${h.name}; stay with a teammate who can contest them.` });
+  // Chokes vs flanks
+  if (t.choke === 3 && choker) out.push({ good: true, text: `**Chokes favor ${h.name}.** ${m.name} funnels fights through tight chokes, where ${[has(kit, "barrier") && tool(kit, "barrier"), has(kit, "cc") && tool(kit, "cc"), has(kit, "antiheal") && tool(kit, "antiheal"), w.projectile && "spam damage"].filter(Boolean).slice(0, 2).join(" and ")} hit the most enemies.` });
+  if (t.flank === 3 && diver) out.push({ good: true, text: `**Plenty of flank routes.** ${m.name} has side rooms and alleys that let ${h.name} reach the backline without walking through the front.` });
+  else if (t.flank === 1 && diver) out.push({ good: false, text: `**Few flank routes.** ${m.name} has little way around the front, so ${h.name} has to dive straight in or wait for the team.` });
+  else if (t.choke === 3 && diver && !choker) out.push({ good: false, text: `**Hard chokes for ${h.name}.** Fights on ${m.name} jam up at chokes, where diving in alone gets punished.` });
+  // Objective type
+  const OBJ = {
+    Control: [s.rush >= 80, `**Control point brawls.** Fights happen on one small point, which rewards heroes who can stand on it and win up close${s.rush >= 80 ? ", like " + h.name : ""}.`],
+    Escort: [longRange || choker, `**Escort: attack and defend chokes.** Defenders hold chokes and attackers push through them${longRange || choker ? `, where ${h.name}'s ${longRange ? "range" : "tools"} help` : ""}.`],
+    Hybrid: [true, `**Hybrid: a point, then a payload.** The first point is a brawl and the payload part is about chokes, so ${h.name} has to do both.`],
+    Push: [diver || vertical, `**Push: long streets and side routes.** The robot path is long${diver || vertical ? `, and ${h.name}'s mobility helps take the side buildings` : ", so stay with the team and don't get cut off"}.`],
+    Flashpoint: [diver || vertical, `**Flashpoint: points far apart.** ${diver || vertical ? `${h.name} can rotate fast and reach the next point first.` : `Slow heroes like ${h.name} need to leave for the next point early.`}`],
+  };
+  const o = OBJ[m.mode];
+  // A con only where the mode really punishes it (slow heroes on Flashpoint and Push); otherwise neutral.
+  if (o) out.push({ good: m.mode === "Hybrid" ? null : o[0] ? true : /Push|Flashpoint/.test(m.mode) ? false : null, text: o[1] });
+  if (t.note) out.push({ good: null, text: `**About ${m.name}:** ${t.note}` });
+  return out;
+}

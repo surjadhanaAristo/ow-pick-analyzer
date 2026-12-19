@@ -36,7 +36,8 @@ Set the map, side, rank and both teams. Your hero pool is ranked and graded from
 You get a random map and teams, and you pick the best hero from your pool. Rounds give points and build streaks, and each finished run gets a review of the picks you missed. Modes:
 - **Endless**, **Timed pick** and **Timed ban** (15 seconds each), using the pool you choose right in the Challenge tab
 - **Ban phase**: ban the hero who would hurt your team most
-- **Map vote**: lock in a hero from your pool, then vote for the best of 3 maps + Random, as in the game. The vote is scored by that hero's win rate on each map, with tips for each map
+- **Map vote**: lock in a hero from your pool, then vote for the best of 3 maps + Random, as in the game. The vote is scored by that hero's win rate on each map, and each map explains why it fits your hero or not: range vs sightlines, high ground, chokes and flank routes, and the objective type
+- **Perk pick**: you get a hero from your pool, a map and both teams. Pick the minor and major perk that fit best, then see why
 - **Infinite**: every hero, Easy/Normal/Hard, and the run ends at your first pick below B
 - **Skins**: guess the hero from a cropped skin (Easy/Medium/Hard = about 40%/22%/12% of the image). The crop is drawn on a canvas aimed at the hero, so there's no image to drag out or open
 - **Daily**: the same 5 rounds for everyone, in Picks, Ban phase, Timed pick, Timed ban or Skins, so you can compare scores with friends
@@ -62,6 +63,11 @@ Each hero has a page with:
 - **head-to-head** against any hero: who wins, why (from both kits), and how to fight back
 
 There's also a side-by-side **compare** and a **patch changes** view that shows who's rising or falling each week.
+
+**Best perks** show up on each hero page (overall), in Compare (for that matchup) and in Custom (for the current comps). There are no public perk win rates, so they're ranked by rules of thumb from what each perk does.
+
+### 🔎 Review
+Upload a scoreboard screenshot after a match, tap each hero icon to read it (you can fix any hero), pick the map, and see how your pick rated against the current meta for those teams. It can't pull matches by BattleTag: Blizzard has no public match history API, and your career profile only shows totals.
 
 </td>
 </tr>
@@ -91,7 +97,7 @@ There's also a side-by-side **compare** and a **patch changes** view that shows 
 | **Comp** | Counterwatch | Fit with your team's poke, rush or dive style |
 | **Side** | Rule of thumb | Attack or defense lean on Escort and Hybrid maps |
 
-Grades compare your pick with the best option: the top answer is an **S**, #2 is at least a **B**, and #3 is at least a **C**.
+Grades compare your pick with the best option: the top answer is an **S**, #2 is at least an **A**, and #3 is at least a **B**.
 
 ## 🔄 Data refresh
 
