@@ -40,3 +40,4 @@ python3 scripts/fetch_guides.py data/ow-data.json data/guides && python3 -I scri
 
 # Skin list + image links for the skin guessing game (optional; never blocks the stats refresh).
 python3 scripts/fetch_skins.py data/ow-data.json data/skins.json || echo "Skipped wiki skins."
+python3 scripts/fetch_perks.py data/ow-data.json data/perks.json || echo "Skipped wiki perks."

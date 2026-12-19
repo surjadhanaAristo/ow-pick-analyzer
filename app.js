@@ -3,6 +3,7 @@ import { analyzePool } from "./analysis.js?v=20";
 import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=20";
 import { enhanceAll, enhanceSelect } from "./select.js?v=20";
 import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=20";
+import { rankPerks } from "./perks.js?v=20";
 import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=20";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
@@ -33,6 +34,7 @@ let storeHook = null; // account sync listens here
 const data = await (await fetch("data/ow-data.json")).json();
 const mapImages = await fetch("data/map-images.json").then((r) => r.json()).catch(() => ({}));
 const prevStats = await fetch("data/prev-stats.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const perkData = await fetch("data/perks.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const mapTraits = await fetch("data/map-traits.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 data.wiki = await fetch("data/wiki-matchups.json").then((r) => (r.ok ? r.json() : null)).catch(() => null); // see engine matchup()
 const E = createEngine(data);
@@ -498,6 +500,8 @@ async function fillHowToPlay(box, id) {
         el("div", { className: "ab-top" }, el("b", { textContent: ab.name }), ab.key ? el("span", { className: "ab-key", textContent: ab.key }) : ab.type ? el("span", { className: "ab-key", textContent: ab.type }) : null),
         el("span", { textContent: ab.desc })))));
   }
+  const pbox = perkBox(id, perkCtx(), {});
+  if (pbox) box.append(el("h3", { textContent: "Best perks overall" }), el("p", { className: "hint", textContent: `With no teams or map set. Compare and Custom show the best perk for a matchup or a game.` }), pbox);
   const vs = Object.entries(g?.vs || {}).filter(([oid]) => E.hero[oid]);
   if (vs.length) {
     const list = el("div", { className: "mtips" });
@@ -521,6 +525,34 @@ async function fillHowToPlay(box, id) {
     enhanceSelect(sortSel, { onOpen: () => sfx.click() });
   }
   if (g) box.append(el("p", { className: "credit" }, "Abilities and tips from the ", el("a", { href: g.source, target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), " (CC BY-SA 3.0)."));
+}
+
+// ---------- best perks (rules of thumb from each perk's description, not stats; see perks.js) ----------
+function perkCtx(c = {}) {
+  const m = c.mapId ? E.map[c.mapId] : null;
+  return { enemies: c.enemies || [], allies: c.allies || [], map: m, traits: m ? mapTraits[m.id] : null };
+}
+function perkBox(heroId, ctx, { title, sub, compact = false } = {}) {
+  const r = rankPerks(E, perkData, heroId, ctx);
+  if (!r) return null;
+  const h = E.hero[heroId];
+  const tier = (key, label) => {
+    const [best, other] = r[key];
+    return el("div", { className: "perk-tier" },
+      el("div", { className: "perk-tier-head", textContent: label }),
+      el("div", { className: "perk best" },
+        el("div", { className: "perk-top" }, el("span", { className: "perk-badge", textContent: "Best" }), el("b", { textContent: best.perk.name })),
+        el("p", { className: "perk-desc", textContent: best.perk.desc }),
+        el("ul", { className: "perk-why" }, best.reasons.slice(0, compact ? 2 : 4).map((t) => el("li", {}, ...rich(t))), best.vs ? el("li", { className: "perk-vs" }, ...rich(best.vs)) : null)),
+      other ? el("div", { className: "perk other" },
+        el("div", { className: "perk-top" }, el("span", { className: "perk-badge alt", textContent: "Other" }), el("b", { textContent: other.perk.name })),
+        el("p", { className: "perk-desc", textContent: other.perk.desc })) : null);
+  };
+  return el("div", { className: "perk-box" + (compact ? " compact" : "") },
+    title ? el("div", { className: "perk-head" }, portrait(heroId), el("div", {}, el("b", { textContent: title }), sub ? el("small", { className: "hint", textContent: sub }) : null)) : null,
+    el("div", { className: "perk-tiers" }, tier("minor", "Minor perk · level 2"), tier("major", "Major perk · level 3")),
+    el("p", { className: "credit" }, `A rule of thumb from what each perk does, ${h.role === "support" ? "your team" : "the enemies"} and the map. There are no public perk win rates. Perks from the `,
+      el("a", { href: r.source, target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), " (CC BY-SA 3.0)."));
 }
 
 // How much a matchup tip deserves your attention, 1 (low) to 4 (top), from the wiki's priority-target and
@@ -700,6 +732,7 @@ function renderCustom(animateTitle = true) {
   const mine = pool ? ranked.filter((r) => pool.includes(r.heroId)) : ranked;
   const grades = Object.fromEntries(mine.map((r) => [r.heroId, E.gradePick(r.heroId, ctx, role).grade]));
   renderSwap(ctx, role, ranked, mine);
+  renderCustomPerks(ctx, role, ranked, mine);
   renderPlan(ctx, role, ranked, mine);
   $("c-hint").textContent = `${ctx.enemies.length} of 5 enemies set${ctx.side ? "" : ` · ${m.mode} has no attack or defense side`}. Click a hero to see why.`;
   $("c-results").innerHTML = "";
@@ -1664,6 +1697,16 @@ async function castVote(key, round, grid) {
   verdict.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+// ---------- best perks for the current comps (custom mode) ----------
+function renderCustomPerks(ctx, role, ranked, mine) {
+  const box = $("c-perks");
+  const cur = custom.current && E.hero[custom.current]?.role === role ? custom.current : (mine[0] || ranked[0])?.heroId;
+  if (!cur) return box.replaceChildren();
+  const who = cur === custom.current ? "the hero you're on" : "your best pick";
+  const pb = perkBox(cur, perkCtx(ctx), { title: `Best perks for ${E.hero[cur].name}`, sub: `For ${who}, against ${ctx.enemies.length ? ctx.enemies.length + " enemies set" : "no enemies yet"}${ctx.allies.length ? ` with ${ctx.allies.length} teammates` : ""} on ${E.map[ctx.mapId].name}.` });
+  box.replaceChildren(pb || el("p", { className: "hint", textContent: "No perk data for this hero yet." }));
+}
+
 // ---------- swap advisor (custom mode) ----------
 function renderSwap(ctx, role, ranked, mine) {
   const box = $("c-swap");
@@ -2086,8 +2129,16 @@ function renderCompare() {
   box.append(more);
   Promise.all([h2hCard(a, b), compareMap(a, b, m, fa.map?.points ?? 0, fb.map?.points ?? 0), useSetup && ctx.enemies.length ? compareEnemies(a, b, ctx.enemies) : null]).then(([card, mapBox, foes]) => {
     if (box.dataset.token !== token) return;
-    more.append(el("h3", { className: "cmp-h" }, "How to play ", el("span", { textContent: "against each other" })), card, mapBox, foes);
+    more.append(el("h3", { className: "cmp-h" }, "How to play ", el("span", { textContent: "against each other" })), card, mapBox, foes, comparePerks(a, b, ctx));
   });
+}
+// Best perk for each side of the matchup: the other hero (plus the Custom enemies if included) and the map.
+function comparePerks(a, b, ctx) {
+  const foes = (x, y) => [...new Set([y, ...ctx.enemies.filter((e) => e !== x)])];
+  const pa = perkBox(a, perkCtx({ ...ctx, enemies: foes(a, b) }), { title: `${E.hero[a].name} vs ${E.hero[b].name}`, sub: `on ${E.map[ctx.mapId].name}`, compact: true });
+  const pb = perkBox(b, perkCtx({ ...ctx, enemies: foes(b, a) }), { title: `${E.hero[b].name} vs ${E.hero[a].name}`, sub: `on ${E.map[ctx.mapId].name}`, compact: true });
+  if (!pa && !pb) return null;
+  return el("div", {}, el("h3", { className: "cmp-h" }, "Best perks for ", el("span", { textContent: "this matchup" })), el("div", { className: "cmp-perks" }, pa, pb));
 }
 // Why each hero is better or worse on this map: their map win rate vs their average, then map tips.
 async function compareMap(a, b, m, pa, pb) {
