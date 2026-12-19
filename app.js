@@ -497,13 +497,44 @@ async function fillHowToPlay(box, id) {
         el("div", { className: "ab-top" }, el("b", { textContent: ab.name }), ab.key ? el("span", { className: "ab-key", textContent: ab.key }) : ab.type ? el("span", { className: "ab-key", textContent: ab.type }) : null),
         el("span", { textContent: ab.desc })))));
   }
-  const vs = Object.entries(g?.vs || {});
+  const vs = Object.entries(g?.vs || {}).filter(([oid]) => E.hero[oid]);
   if (vs.length) {
-    box.append(el("h3", { textContent: "Matchup tips" }),
-      el("div", { className: "mtips" }, vs.sort((x, y) => E.hero[x[0]].name.localeCompare(E.hero[y[0]].name)).map(([oid, t]) =>
-        el("details", { className: "mtip" }, el("summary", {}, portrait(oid), el("b", { textContent: `vs ${E.hero[oid].name}` }), t.rating ? el("span", { className: "hint", textContent: t.rating.toLowerCase() }) : null), tipBlock(t.text)))));
+    const list = el("div", { className: "mtips" });
+    const sortSel = el("select", { ariaLabel: "Sort matchup tips" }, el("option", { value: "priority", textContent: "Priority" }), el("option", { value: "az", textContent: "A to Z" }), el("option", { value: "role", textContent: "Role" }));
+    sortSel.value = store.get("tipSort", "priority");
+    const paint = () => {
+      const by = sortSel.value;
+      const rows = vs.map(([oid, t]) => ({ oid, t, p: tipPriority(id, oid, t) }));
+      rows.sort(by === "priority" ? (x, y) => y.p.score - x.p.score || E.hero[x.oid].name.localeCompare(E.hero[y.oid].name)
+        : by === "role" ? (x, y) => ["tank", "damage", "support"].indexOf(E.hero[x.oid].role) - ["tank", "damage", "support"].indexOf(E.hero[y.oid].role) || E.hero[x.oid].name.localeCompare(E.hero[y.oid].name)
+        : (x, y) => E.hero[x.oid].name.localeCompare(E.hero[y.oid].name));
+      list.replaceChildren(...rows.map(({ oid, t, p }) => el("details", { className: "mtip" },
+        el("summary", {}, portrait(oid), el("b", { textContent: `vs ${E.hero[oid].name}` }),
+          el("span", { className: "prio-badge p" + p.level, title: p.why, textContent: PRIO_LABEL[p.level] }),
+          t.rating ? el("span", { className: "hint", textContent: t.rating.toLowerCase() }) : null), tipBlock(t.text))));
+    };
+    sortSel.addEventListener("change", () => { store.set("tipSort", sortSel.value); sfx.click(); paint(); });
+    paint();
+    box.append(el("div", { className: "mtips-head" }, el("h3", { textContent: "Matchup tips" }), el("label", { className: "inline-sort" }, "Sort by", sortSel)),
+      el("p", { className: "hint", textContent: "Priority puts the matchups that need the most attention first: who the wiki calls a priority target or a high-risk fight, then the biggest matchup swings in the stats." }), list);
+    enhanceSelect(sortSel, { onOpen: () => sfx.click() });
   }
   if (g) box.append(el("p", { className: "credit" }, "Abilities and tips from the ", el("a", { href: g.source, target: "_blank", rel: "noopener", textContent: "Overwatch Wiki" }), " (CC BY-SA 3.0)."));
+}
+
+// How much a matchup tip deserves your attention, 1 (low) to 4 (top), from the wiki's priority-target and
+// risk labels, with the stats' matchup size as a tiebreak.
+const PRIO_LABEL = { 4: "Top priority", 3: "High", 2: "Medium", 1: "Low" };
+const PRIO_WORDS = [["EXTREMELY HIGH", 5], ["VERY HIGH", 4.5], ["EXTREME", 5], ["HIGH", 4], ["MEDIUM", 3], ["VERY LOW", 1], ["LOW", 2]];
+const wordScore = (txt) => { const last = (txt || "").toUpperCase().split("->").pop(); for (const [w, v] of PRIO_WORDS) if (last.includes(w)) return v; return null; };
+function tipPriority(id, oid, t) {
+  const target = /PRIORITY TARGET/i.test(t.rating || "") ? wordScore(t.rating) : null;
+  const risk = wordScore(t.risk);
+  const swing = Math.min(3, Math.abs(E.matchup(id, oid).rating) / 3); // 0..3
+  const base = target ?? risk ?? 1 + swing;
+  const score = base + swing / 10;
+  const level = base >= 4.5 ? 4 : base >= 3.5 ? 3 : base >= 2.5 ? 2 : 1;
+  return { score, level, why: [target != null ? `Wiki: ${t.rating.toLowerCase()}` : null, t.risk ? `Wiki: ${t.risk.toLowerCase()}` : null, `Stats: ${signed1(E.matchup(id, oid).rating)} for you`].filter(Boolean).join(" · ") };
 }
 
 // ---------- game plan (custom mode) ----------

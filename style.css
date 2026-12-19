@@ -944,3 +944,11 @@ select:hover, input:hover { border-color: rgba(255, 127, 150, 0.45); }
 .grade.mark.ok { background: var(--good); color: #10301a; box-shadow: 0 0 14px rgba(158, 230, 168, 0.45); }
 .grade.mark.no { background: var(--bad); color: #3a0f0b; }
 .confirm-sheet { max-width: 460px; } .confirm h2 span { background: var(--brand-text); -webkit-background-clip: text; background-clip: text; color: transparent; } .confirm .row { margin-top: 14px; }
+/* matchup tips: sort + priority */
+.mtips-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.inline-sort { flex-direction: row; align-items: center; gap: 8px; }
+.prio-badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.prio-badge.p4 { background: rgba(255, 127, 150, 0.22); color: #ffb3c1; box-shadow: 0 0 0 1px rgba(255, 127, 150, 0.5); }
+.prio-badge.p3 { background: rgba(255, 193, 120, 0.18); color: #ffd29a; }
+.prio-badge.p2 { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+.prio-badge.p1 { background: rgba(255, 255, 255, 0.04); color: var(--muted); opacity: 0.8; }
