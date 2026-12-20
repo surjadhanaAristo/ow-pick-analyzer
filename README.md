@@ -11,7 +11,7 @@
 ![Overwatch 5v5](https://img.shields.io/badge/overwatch-5v5-ff8fa3?style=for-the-badge&labelColor=1a1316)
 ![No build step](https://img.shields.io/badge/no_build_step-plain_JS-8ec5ff?style=for-the-badge&labelColor=1a1316)
 
-<img src="docs/custom.jpg" width="860" alt="Custom mode: map banner with the objective route, and both teams">
+<img src="docs/custom.jpg" width="860" alt="Custom mode: both teams set, with the best perks for the top pick">
 
 </div>
 
@@ -75,10 +75,14 @@ Upload a scoreboard screenshot after a match, tap each hero icon to read it (you
 </table>
 
 <div align="center">
-<img src="docs/challenge.jpg" width="49%" alt="Challenge mode with a prismatic S grade">
+<img src="docs/challenge.jpg" width="49%" alt="Challenge mode: a graded pick with its reasons">
 <img src="docs/hero.jpg" width="49%" alt="Hero page">
 <br>
-<img src="docs/phone.jpg" width="260" alt="Game plan on a phone">
+<img src="docs/maps.jpg" width="49%" alt="Maps tab: best heroes for each map">
+<img src="docs/review.jpg" width="49%" alt="Review: rating a pick from a finished match">
+<br>
+<img src="docs/skins.jpg" width="49%" alt="Skins mode: guess the hero from a cropped skin">
+<img src="docs/phone.jpg" width="200" alt="Game plan on a phone">
 </div>
 
 > 📱 **Install it like an app:** tap the ⤓ button in the header. On iPhone, use Safari's Share menu and then **Add to Home Screen**. Once installed, it opens full screen and works offline.
