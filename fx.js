@@ -100,7 +100,15 @@ function paintScene(c, mapId) {
   g.scale(0.5, 0.5);
   return paintSceneAt(g, mapId, innerWidth, innerHeight);
 }
-function paintSceneAt(g, mapId, W, H) {
+// The parts that never change with the map (base color, glows, aurora), kept until the window resizes.
+let baseCache = null;
+function baseLayer(W, H) {
+  const phone = matchMedia("(max-width: 760px)").matches, key = `${W}x${H}|${phone}`;
+  if (baseCache?.key === key) return baseCache.canvas;
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(W / 2); c.height = Math.ceil(H / 2);
+  const g = c.getContext("2d");
+  g.scale(0.5, 0.5);
   const bg = rgb(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#140f1d");
   g.fillStyle = `rgb(${bg})`; g.fillRect(0, 0, W, H);
   // The page's base glow (was the body background).
@@ -109,10 +117,15 @@ function paintSceneAt(g, mapId, W, H) {
   // Aurora: a box 20vmax bigger than the window on each side.
   const vmax = Math.max(W, H) / 100, ext = 20 * vmax, aw = W + 2 * ext, ah = H + 2 * ext;
   const a = auroraCanvas(Math.round(aw), Math.round(ah));
-  g.globalAlpha = matchMedia("(max-width: 760px)").matches ? 0.4 : 0.55;
+  g.globalAlpha = phone ? 0.4 : 0.55;
   g.imageSmoothingQuality = "high";
   g.drawImage(a.canvas, -ext - a.pad * AS, -ext - a.pad * AS, a.canvas.width * AS, a.canvas.height * AS);
-  g.globalAlpha = 1;
+  baseCache = { key, canvas: c };
+  return c;
+}
+function paintSceneAt(g, mapId, W, H) {
+  const base = baseLayer(W, H);
+  g.drawImage(base, 0, 0, base.width * 2, base.height * 2);
   // Map backdrop, drawn on its own and then laid on at 75% (as the layer's opacity did).
   const pal = MAP_PALETTES[mapId] || (mapId ? ["#3a2a35", "#6b4a4f", "#ffb26b"] : null);
   if (pal) {
@@ -152,8 +165,14 @@ async function fullSize(half) {
     return createImageBitmap(c);
   }
 }
+// Painted when the browser is idle (right after the new round is on screen), so it never delays a click.
+const whenIdle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 300 }) : setTimeout(f, 30));
 function showScene(mapId, fade) {
-  const host = sceneHost(), job = ++sceneJob;
+  const job = ++sceneJob;
+  whenIdle(() => job === sceneJob && paintAndShow(mapId, fade, job));
+}
+function paintAndShow(mapId, fade, job) {
+  const host = sceneHost();
   const half = document.createElement("canvas");
   paintScene(half, mapId);
   sceneSize = innerWidth + "x" + innerHeight;
@@ -215,15 +234,24 @@ export function confetti(x = innerWidth / 2, y = innerHeight / 3, count = 140) {
     return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 6, r: 4 + Math.random() * 5, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, c: colors[(Math.random() * colors.length) | 0], round: Math.random() < 0.4 };
   });
   const t0 = performance.now();
+  // Clears only the area the pieces covered last frame, skips pieces that have fallen off screen, and
+  // stops as soon as every piece is gone (most bursts end well before the 2.6 s limit).
+  let box = null;
   const draw = (t) => {
-    ctx.clearRect(0, 0, c.width, c.height);
+    if (box) ctx.clearRect(box[0] - 12, box[1] - 12, box[2] - box[0] + 24, box[3] - box[1] + 24);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, alive = 0;
     for (const p of parts) {
+      if (p.gone) continue;
       p.vy += 0.28; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c;
+      if (p.y > c.height + 20 || p.x < -20 || p.x > c.width + 20) { if (p.vy > 0) p.gone = true; continue; }
+      alive++;
+      x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+      ctx.setTransform(Math.cos(p.rot), Math.sin(p.rot), -Math.sin(p.rot), Math.cos(p.rot), p.x, p.y); ctx.fillStyle = p.c;
       if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.r / 1.6, 0, 7); ctx.fill(); } else ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2);
-      ctx.restore();
     }
-    if (t - t0 < 2600) requestAnimationFrame(draw); else c.remove();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    box = alive ? [x0, y0, x1, y1] : null;
+    if (alive && t - t0 < 2600) requestAnimationFrame(draw); else c.remove();
   };
   requestAnimationFrame(draw);
 }

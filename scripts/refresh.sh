@@ -42,3 +42,5 @@ python3 scripts/fetch_guides.py data/ow-data.json data/guides && python3 -I scri
 python3 scripts/fetch_skins.py data/ow-data.json data/skins.json || echo "Skipped wiki skins."
 python3 scripts/fetch_perks.py data/ow-data.json data/perks.json || echo "Skipped wiki perks."
 python3 scripts/portrait_prints.py data/ow-data.json data/portrait-prints.json || echo "Skipped portrait prints."
+# Small portrait copies the site shows (optional; heroes without one fall back to Blizzard's image).
+python3 scripts/fetch_portraits.py data/ow-data.json data/portraits || echo "Skipped portrait copies."

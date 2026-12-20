@@ -1,10 +1,10 @@
-import { createEngine } from "./engine.js?v=23";
-import { analyzePool } from "./analysis.js?v=23";
-import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=23";
-import { enhanceAll, enhanceSelect } from "./select.js?v=23";
-import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=23";
-import { rankPerks } from "./perks.js?v=23";
-import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=23";
+import { createEngine } from "./engine.js?v=24";
+import { analyzePool } from "./analysis.js?v=24";
+import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=24";
+import { enhanceAll, enhanceSelect } from "./select.js?v=24";
+import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=24";
+import { rankPerks } from "./perks.js?v=24";
+import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=24";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -53,8 +53,10 @@ function portrait(id) {
   const initials = h.name.replace(/[^A-Za-z ]/g, "").split(" ").map((w) => w[0]).join("").slice(0, 2);
   const badge = () => el("div", { className: "portrait", style: `background:${h.color}`, textContent: initials, title: h.name });
   if (!USE_PORTRAITS) return badge();
-  const img = el("img", { className: "portrait", src: h.portrait, alt: h.name, loading: "lazy" });
-  img.onerror = () => img.replaceWith(badge()); // falls back if the image is blocked
+  // A 144px copy from data/portraits (about 8 KB, scripts/fetch_portraits.py) instead of Blizzard's
+  // 256px PNG (about 190 KB). A hero without a copy yet falls back to Blizzard's image, then to a badge.
+  const img = el("img", { className: "portrait", src: `data/portraits/${id}.webp`, alt: h.name, loading: "lazy", decoding: "async" });
+  img.onerror = () => { if (img.src !== h.portrait) img.src = h.portrait; else img.replaceWith(badge()); };
   return img;
 }
 
@@ -456,6 +458,16 @@ function resultCard(r, { open = false, grade = null, i = 0, max = null, why = nu
   head.onclick = () => { card.classList.toggle("open"); sfx.click(); };
   countWhenSeen(card, score, r.score, i * 55 + 100);
   return card;
+}
+// Choice cards below the fold appear without their slide-in: nobody sees it, and ~50 cards animating at
+// once in a ban round kept the browser busy for most of a second.
+function skipHiddenEntrances(nodes) {
+  if (!("IntersectionObserver" in window) || !nodes.length) return;
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (!e.isIntersecting) e.target.style.animation = "none";
+    io.disconnect();
+  });
+  nodes.forEach((n) => io.observe(n));
 }
 // Score count-ups run only once the card is on screen. A ranked list has up to ~50 cards, and counting
 // them all at once (most of them off screen) re-laid out the page on every frame for most of a second.
@@ -1274,6 +1286,7 @@ function newRound(kind = "challenge", quiet = false) {
     area.timer = { raf: requestAnimationFrame(tick), anim };
   }
   root.append(grid);
+  skipHiddenEntrances(grid.querySelectorAll(".choice"));
   area.state = "picking";
   if (!quiet) sfx.open();
 }
