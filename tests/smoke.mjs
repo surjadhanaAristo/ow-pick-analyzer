@@ -5,7 +5,7 @@ import { chromium, devices } from "playwright";
 
 const BASE = `http://localhost:${process.env.PORT || 8765}/`;
 const TABS = ["custom", "challenge", "daily", "maps", "report", "heroes", "review", "pools"];
-const CHALLENGE = ["endless", "timed", "bans", "timedban", "infinite", "mapvote", "perkpick"];
+const CHALLENGE = ["endless", "timed", "bans", "timedban", "infinite", "swap", "practice", "mapvote", "perkpick"];
 const DAILY = ["picks", "bans", "timed", "timedban"];
 const setSel = (p, id, v) => p.evaluate(([id, v]) => { const s = document.getElementById(id); s.value = v; s.dispatchEvent(new Event("change")); }, [id, v]);
 
@@ -34,6 +34,7 @@ for (const [label, opts] of [["desktop", { viewport: { width: 1280, height: 900 
   await page.click('nav [data-tab="challenge"]');
   for (const m of CHALLENGE) await step(`challenge ${m}`, async () => {
     await setSel(page, "g-mode", m); await page.waitForTimeout(500);
+    if (m === "practice" && (await page.locator("#g-round .empty-report").count())) return; // no misses saved yet is fine
     if (m === "perkpick") { await page.locator("#g-round .perk-choice").nth(0).click(); await page.locator("#g-round .perk-choice").nth(2).click(); await page.waitForTimeout(400); }
     else { await page.locator("#g-round .choice, #g-round .vote-card").first().click(); await page.waitForTimeout(400); }
     if (m === "mapvote") { await page.locator("#g-round .vote-card").first().click(); await page.waitForTimeout(400); }

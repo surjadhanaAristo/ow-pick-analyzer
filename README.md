@@ -40,8 +40,12 @@ You get a random map and teams, and you pick the best hero from your pool (set r
 - **Map vote**: vote for the best map for your hero, and see why each map fits or doesn't
 - **Perk pick**: choose the minor and major perk that fit the comps
 - **Infinite**: every hero, and the run ends at your first pick below B
+- **Practice my misses**: rounds you graded B or lower come back as they were, until you get an A or S
+- **Swap rounds**: the enemy swaps in a counter to you, and you decide whether to stay or switch
 - **Skins**: guess the hero from a cropped skin
-- **Daily**: the same 5 rounds for everyone, so you can compare scores with friends
+- **Daily**: the same 5 rounds for everyone, so you can compare scores with friends, with a streak and a 5-week calendar
+
+Press 1–9 or type a hero's name to pick from the keyboard. Endless gives you one hint per run, and **Weak spots** shows your average grade by map type, side, role and enemy comp.
 
 </td>
 </tr>
