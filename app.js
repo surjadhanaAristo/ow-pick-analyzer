@@ -1,10 +1,10 @@
-import { createEngine } from "./engine.js?v=25";
-import { analyzePool } from "./analysis.js?v=25";
-import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=25";
-import { enhanceAll, enhanceSelect } from "./select.js?v=25";
-import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=25";
-import { rankPerks } from "./perks.js?v=25";
-import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=25";
+import { createEngine } from "./engine.js?v=26";
+import { analyzePool } from "./analysis.js?v=26";
+import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=26";
+import { enhanceAll, enhanceSelect } from "./select.js?v=26";
+import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=26";
+import { rankPerks } from "./perks.js?v=26";
+import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=26";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -2991,7 +2991,31 @@ function whyNot(id, { ctx, role, among = null }) {
 }
 
 // ---------- install as an app (PWA) ----------
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").then(watchForUpdates).catch(() => {});
+}
+
+// ---------- "new version" notice ----------
+// A tab or installed app can stay open for days on an old version. The browser fetches sw.js again when we ask;
+// a changed one installs, takes over this page (skipWaiting + clients.claim) and fires controllerchange.
+// The first install on a new visitor also fires it, so only a page that already had a worker gets the notice.
+function watchForUpdates(reg) {
+  const sw = navigator.serviceWorker;
+  const hadWorker = !!sw.controller;
+  let shown = false;
+  sw.addEventListener("controllerchange", () => { if (hadWorker && !shown) { shown = true; showUpdateNotice(); } });
+  let last = Date.now();
+  const check = () => { if (document.hidden || shown || Date.now() - last < 60e3) return; last = Date.now(); reg.update().catch(() => {}); };
+  document.addEventListener("visibilitychange", check);
+  setInterval(check, 30 * 60e3);
+}
+function showUpdateNotice() {
+  const bar = el("div", { className: "update-bar", role: "status" },
+    el("span", { textContent: "A new version of Pickwise is ready." }),
+    el("button", { className: "primary update-go", textContent: "Refresh", onclick: () => location.reload() }),
+    el("button", { className: "update-later", textContent: "Later", onclick: () => bar.remove() }));
+  document.body.append(bar);
+}
 {
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

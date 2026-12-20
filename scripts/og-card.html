@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<!-- Source for brand/og-card.png, the link preview image (1200x630).
+     Rebuild: serve the repo root, open scripts/og-card.html at 1200x630 and screenshot it. -->
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@700;800&display=swap">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { background: #140f1d; color: #fbefe6; font-family: "Nunito", sans-serif; position: relative; }
+  .glow { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; }
+  .g1 { width: 520px; height: 520px; left: -140px; top: -180px; background: #ff7f96; }
+  .g2 { width: 560px; height: 560px; right: -160px; bottom: -260px; background: #8f6bff; }
+  .g3 { width: 360px; height: 360px; left: 420px; bottom: -220px; background: #ffc178; opacity: .35; }
+  .wrap { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 470px; align-items: center; padding: 0 80px; gap: 40px; }
+  .brand { display: flex; align-items: center; gap: 22px; }
+  .brand img { width: 96px; height: 96px; }
+  .word { font: 700 92px/1 "Fredoka", sans-serif; letter-spacing: -1px; }
+  .word span { background: linear-gradient(90deg, #ffc178, #ff9fb0 55%, #c9b6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { font: 600 40px/1.2 "Fredoka", sans-serif; margin: 34px 0 16px; }
+  p { font-size: 25px; line-height: 1.45; color: #c9b2a6; margin: 0; max-width: 560px; }
+  .list { display: grid; gap: 14px; }
+  .card { display: grid; grid-template-columns: 34px 78px 1fr auto; align-items: center; gap: 18px; padding: 14px 22px 14px 18px;
+    background: rgba(54, 40, 64, .78); border: 1px solid rgba(236, 214, 255, .14); border-radius: 20px; box-shadow: 0 10px 30px rgba(10,4,6,.45); }
+  .card:first-child { border-color: rgba(255, 178, 107, .7); box-shadow: 0 0 0 2px rgba(255,178,107,.25), 0 10px 30px rgba(10,4,6,.45); }
+  .rank { font: 700 28px "Fredoka", sans-serif; color: #c9b2a6; text-align: center; }
+  .card img { width: 78px; height: 78px; border-radius: 16px; object-fit: cover; }
+  .name { font: 600 30px "Fredoka", sans-serif; }
+  .why { font-size: 18px; color: #c9b2a6; }
+  .score { font: 700 34px "Fredoka", sans-serif; color: #ffb26b; }
+  .card:nth-child(2) .score { color: #ff9fb0; } .card:nth-child(3) .score { color: #c9b6ff; }
+</style></head>
+<body>
+<div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div>
+<div class="wrap">
+  <div>
+    <div class="brand"><img src="../brand/mark.svg" alt=""><div class="word">Pick<span>wise</span></div></div>
+    <h2>Hero picks for Overwatch</h2>
+    <p>Your hero pool ranked for the map and both team comps, with reasons. Plus daily puzzles and pick challenges.</p>
+  </div>
+  <div class="list">
+    <div class="card"><div class="rank">1</div><img src="../data/portraits/ana.webp" alt=""><div><div class="name">Ana</div><div class="why">Counters their dive</div></div><div class="score">92</div></div>
+    <div class="card"><div class="rank">2</div><img src="../data/portraits/baptiste.webp" alt=""><div><div class="name">Baptiste</div><div class="why">Strong on this map</div></div><div class="score">87</div></div>
+    <div class="card"><div class="rank">3</div><img src="../data/portraits/ashe.webp" alt=""><div><div class="name">Ashe</div><div class="why">Long sightlines</div></div><div class="score">81</div></div>
+  </div>
+</div>
+</body></html>
