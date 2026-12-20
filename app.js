@@ -1,10 +1,10 @@
-import { createEngine } from "./engine.js?v=24";
-import { analyzePool } from "./analysis.js?v=24";
-import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=24";
-import { enhanceAll, enhanceSelect } from "./select.js?v=24";
-import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=24";
-import { rankPerks } from "./perks.js?v=24";
-import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=24";
+import { createEngine } from "./engine.js?v=25";
+import { analyzePool } from "./analysis.js?v=25";
+import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=25";
+import { enhanceAll, enhanceSelect } from "./select.js?v=25";
+import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=25";
+import { rankPerks } from "./perks.js?v=25";
+import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=25";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -13,6 +13,8 @@ const ROLE_SLOTS = ["tank", "damage", "damage", "support", "support"];
 const ROLE_LABEL = { tank: "Tank", damage: "Damage", support: "Support" };
 const SIDED = new Set(["Escort", "Hybrid"]);
 const FACTOR_LABEL = { rank: "Rank", map: "Map", counters: "Matchups", synergy: "Duos", style: "Comp", side: "Side" };
+// Labels for factors that only some rounds have (Swap rounds add "Stay").
+const factorName = (k) => FACTOR_LABEL[k] ?? { stay: "Stay" }[k] ?? k;
 const ICON = {
   on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
   off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',
@@ -212,7 +214,7 @@ document.addEventListener("pointerdown", (e) => { if (e.target.closest("select")
 // When signed in, pools, priority stars, history, Infinite bests, today's dailies and your board name are
 // saved to your account (Supabase table user_state, readable and writable only by you), so they follow you
 // between devices. Each key keeps the newer copy; history and dailies are merged.
-const SYNC_KEYS = ["pools", "activePool", "poolPriority", "history", "infiniteBest", "dailies", "profile"];
+const SYNC_KEYS = ["pools", "activePool", "poolPriority", "history", "infiniteBest", "dailies", "profile", "dailyLog", "pickLog", "practice"];
 const syncTimes = () => store.get("syncTimes", {});
 let syncUser = null, syncTimer = null, syncApplying = false;
 storeHook = (k) => {
@@ -227,6 +229,15 @@ function mergeKey(k, mine, theirs) {
   if (!mine || mine.v == null) return theirs;
   if (k === "history") { // keep every round from both devices, newest first
     const seen = new Set(), all = [...mine.v, ...theirs.v].filter((h) => !seen.has(h.t) && seen.add(h.t)).sort((a, b) => b.t - a.t).slice(0, 25);
+    return { v: all, t: Math.max(mine.t, theirs.t) };
+  }
+  if (k === "dailyLog") { // every day from both devices; per daily, the one with more rounds played
+    const v = structuredClone(mine.v);
+    for (const [day, modes] of Object.entries(theirs.v)) for (const [m, x] of Object.entries(modes)) if (!v[day]?.[m] || x.g.length > v[day][m].g.length) (v[day] ||= {})[m] = x;
+    return { v, t: Math.max(mine.t, theirs.t) };
+  }
+  if (k === "pickLog") { // every round from both devices
+    const seen = new Set(), all = [...mine.v, ...theirs.v].filter((r) => !seen.has(r.t) && seen.add(r.t)).sort((a, b) => a.t - b.t).slice(-PICK_LOG_MAX);
     return { v: all, t: Math.max(mine.t, theirs.t) };
   }
   if (k === "dailies") { // per daily, keep the one with more rounds played
@@ -437,7 +448,7 @@ function factorList(r) {
   return el("div", { className: "factors-wrap" }, el("ul", { className: "factors" }, r.factors.map((f, j) =>
     el("li", { className: f.tone, style: `--j:${j}` },
       el("span", { className: "pts", textContent: (f.points > 0 ? "+" : "") + f.points }),
-      el("span", { className: "key", textContent: FACTOR_LABEL[f.key] }),
+      el("span", { className: "key", textContent: factorName(f.key) }),
       factorBody(f)))));
 }
 function resultCard(r, { open = false, grade = null, i = 0, max = null, why = null } = {}) {
@@ -854,7 +865,7 @@ const SURVIVES = (g) => "SAB".includes(g);
 const game = Object.assign({ score: 0, streak: 0, best: 0, rounds: 0, key: "" }, store.get("game", {}));
 let roundHistory = store.get("history", []);
 $("g-role").value = store.get("gRole", "damage");
-$("g-mode").value = ["endless", "timed", "timedban", "bans", "infinite", "skins", "mapvote", "perkpick"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
+$("g-mode").value = ["endless", "timed", "timedban", "bans", "infinite", "practice", "swap", "skins", "mapvote", "perkpick"].includes(store.get("gMode")) ? store.get("gMode") : "endless";
 $("d-mode").value = ["picks", "bans", "timed", "timedban", "skins"].includes(store.get("dMode")) ? store.get("dMode") : "picks";
 $("g-diff").value = store.get("gDiff", "normal");
 $("d-role").value = store.get("dRole", "damage"); $("d-diff").value = store.get("dDiff", "hard");
@@ -867,7 +878,7 @@ function labelDiff(sel, labels) { for (const o of sel.options) if (o.textContent
 const SKIN_DNAME = { easy: "Easy", normal: "Medium", hard: "Hard" };
 const DAILY_MODE_NAME = { picks: "Picks", bans: "Ban phase", timed: "Timed pick", timedban: "Timed ban", skins: "Skins" };
 function resetRun() {
-  Object.assign(game, { score: 0, streak: 0, rounds: 0, key: runKey(), over: false, runBest: 0, saved: null, log: [] });
+  Object.assign(game, { score: 0, streak: 0, rounds: 0, key: runKey(), over: false, runBest: 0, saved: null, log: [], hintUsed: false });
   renderBoard();
 }
 
@@ -888,6 +899,7 @@ function dailyState() {
   return d;
 }
 function saveDaily(d) {
+  logDaily(d);
   const all = store.get("dailies", {});
   all[d.key] = d;
   // keep only today's
@@ -916,7 +928,7 @@ function renderDailyBoard(d) {
   g.innerHTML = "";
   for (let i = 0; i < DAILY_ROUNDS; i++) g.append(gradeTile(d.grades[i], isSkinsKey(d.key)));
 }
-const MODE_NAME = { endless: "Endless", timed: "Timed pick", timedban: "Timed ban", bans: "Ban phase", infinite: "Infinite", daily: "Daily", mapvote: "Map vote", perkpick: "Perk pick" };
+const MODE_NAME = { endless: "Endless", timed: "Timed pick", timedban: "Timed ban", bans: "Ban phase", infinite: "Infinite", daily: "Daily", mapvote: "Map vote", perkpick: "Perk pick", practice: "Practice", swap: "Swap round" };
 const signed1 = (n) => (n > 0 ? "+" : n < 0 ? "−" : "±") + Math.abs(Math.round(n * 10) / 10);
 // Everything needed to replay a round later: both teams, the top 3 with reasons, and why the best beat your pick.
 function roundDetail(round, ranked, id) {
@@ -934,7 +946,7 @@ function factorDiffs(round, best, mine) {
   const foes = bans ? ctx.allies : ctx.enemies, friends = bans ? [] : ctx.allies;
   const your = bans ? "your " : "";
   const out = [];
-  for (const k of Object.keys(FACTOR_LABEL)) {
+  for (const k of [...Object.keys(FACTOR_LABEL), "stay"]) {
     const d = Math.round(((pb[k] || 0) - (pm[k] || 0)) * 10) / 10;
     if (Math.abs(d) < 0.5) continue;
     let who = "";
@@ -946,7 +958,7 @@ function factorDiffs(round, best, mine) {
       if (swing && Math.abs(swing.v) >= 1) who = ` with ${E.hero[swing.a].name}`;
     } else if (k === "map") who = ` on ${E.map[ctx.mapId].name}`;
     else if (k === "rank") who = ctx.rank === "All" ? " across all ranks" : ` in ${ctx.rank}`;
-    out.push({ k, d, text: `${signed1(d)} ${FACTOR_LABEL[k]}${who}` });
+    out.push({ k, d, text: `${signed1(d)} ${factorName(k)}${who}` });
   }
   return out.sort((a, b) => b.d - a.d);
 }
@@ -979,7 +991,7 @@ function historyDetail(h) {
   body.append(el("div", { className: "hd-top" }, h.top.map((t, i) => el("div", { className: "hd-top-row" + (t.id === h.pick ? " mine" : "") },
     el("span", { className: "hd-rank", textContent: "#" + (i + 1) }), heroLink(t.id),
     el("div", { className: "hd-top-main" }, el("b", {}, E.hero[t.id]?.name, el("span", { className: "hd-score " + (t.score >= 0 ? "pos" : "neg"), textContent: ` ${t.score > 0 ? "+" : ""}${t.score}` })),
-      el("ul", {}, t.reasons.map((r) => el("li", { className: r.p > 0 ? "good" : "bad" }, el("b", { textContent: `${signed1(r.p)} ${FACTOR_LABEL[r.k]}` }), " ", ...rich(r.h)))))))));
+      el("ul", {}, t.reasons.map((r) => el("li", { className: r.p > 0 ? "good" : "bad" }, el("b", { textContent: `${signed1(r.p)} ${factorName(r.k)}` }), " ", ...rich(r.h)))))))));
   if (h.diffs?.length) body.append(diffBlock(h));
   return body;
 }
@@ -1081,7 +1093,7 @@ function paintPoolNote(mode = $("g-mode").value) {
   note.append(`Every round offers all ${n} ${ROLE_LABEL[$("g-role").value].toLowerCase()} heroes in this pool. `, link);
 }
 // Modes whose hero choices come from your active pool.
-const POOL_MODES = new Set(["endless", "timed", "mapvote", "perkpick"]);
+const POOL_MODES = new Set(["endless", "timed", "mapvote", "perkpick", "swap"]);
 const isBanPlay = (play) => play === "bans" || play === "timedban";
 const isTimedPlay = (play) => play === "timed" || play === "timedban";
 const usePoolFor = (mode, daily) => !daily && POOL_MODES.has(mode);
@@ -1171,11 +1183,237 @@ function drawPickRound({ rand, role, play, diff, rank, poolIds = [], usePool = f
   choices = choices.sort(bans ? (a, b) => ROLE_ORDER[E.hero[a].role] - ROLE_ORDER[E.hero[b].role] || byName(a, b) : byName);
   return { m, side, allies, enemies, ctx, banCtx, bans, options, ranked, choices, rankChoices };
 }
+// ---------- Daily streak ----------
+// dailyLog keeps every daily you've played, by date: { "2026-12-20": { "picks|damage|hard": { g: "SABCA", p: 520 } } }.
+// A day counts toward the streak once you finish any daily that day. Today not finished yet doesn't break it.
+function logDaily(d) {
+  const [date, ...rest] = d.key.split("|");
+  const log = store.get("dailyLog", {});
+  (log[date] ||= {})[rest.join("|")] = { g: d.grades.join(""), p: d.points };
+  store.set("dailyLog", log);
+  renderStreak();
+}
+const dayDone = (day) => Object.values(day || {}).some((x) => x.g.length >= DAILY_ROUNDS);
+function streakInfo(log) {
+  const d = new Date();
+  if (!dayDone(log[dayKey(d)])) d.setDate(d.getDate() - 1);
+  let cur = 0;
+  while (dayDone(log[dayKey(d)])) { cur++; d.setDate(d.getDate() - 1); }
+  // Best streak over every logged day.
+  const days = Object.keys(log).filter((k) => dayDone(log[k])).sort();
+  let best = 0, run = 0, prev = null;
+  for (const k of days) {
+    const t = new Date(k + "T12:00:00");
+    run = prev && Math.round((t - prev) / 864e5) === 1 ? run + 1 : 1;
+    best = Math.max(best, run); prev = t;
+  }
+  return { cur, best: Math.max(best, cur), played: days.length };
+}
+function bestDayGrade(day) {
+  let best = null;
+  for (const x of Object.values(day || {})) for (const g of x.g) if (best == null || GRADE_VAL[g] > GRADE_VAL[best]) best = g;
+  return best;
+}
+function renderStreak() {
+  const box = $("d-streak");
+  if (!box) return;
+  const log = store.get("dailyLog", {});
+  const { cur, best, played } = streakInfo(log);
+  $("d-streak-sum").textContent = cur ? `Daily streak · 🔥 ${cur} day${cur === 1 ? "" : "s"}` : "Daily streak";
+  const todayDone = dayDone(log[todayKey()]);
+  const cells = [];
+  for (let i = 0; i < 35; i++) {
+    const d = new Date(); d.setDate(d.getDate() - 34 + i);
+    const k = dayKey(d), day = log[k], g = bestDayGrade(day), done = dayDone(day);
+    cells.push(el("div", { className: "cal-day" + (done ? " done" : day ? " partial" : "") + (k === todayKey() ? " today" : ""), title: `${d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}${day ? ": " + Object.entries(day).map(([m, x]) => `${DAILY_MODE_NAME[m.split("|")[0]] ?? m} ${x.g.split("").join(" ")} (${x.p} pts)`).join(", ") : ": not played"}` },
+      el("span", { className: "cal-date", textContent: d.getDate() }), g && done ? el("i", { className: "grade " + g, textContent: g }) : null));
+  }
+  box.replaceChildren(
+    el("div", { className: "streak-stats" },
+      el("div", {}, el("b", { textContent: cur }), el("span", { textContent: "day streak" })),
+      el("div", {}, el("b", { textContent: best }), el("span", { textContent: "best streak" })),
+      el("div", {}, el("b", { textContent: played }), el("span", { textContent: "days played" }))),
+    el("p", { className: "hint", textContent: todayDone ? "Today's done. Come back tomorrow to keep the streak going." : cur ? `Finish any daily today to make it ${cur + 1} days.` : "Finish any daily (all 5 rounds) to start a streak." }),
+    el("div", { className: "cal" }, cells),
+    el("p", { className: "hint cal-key", textContent: "Last 5 weeks. Each day shows your best grade. Hover or long-press a day for its scores." }));
+}
+
+// ---------- Weak spots ----------
+// Every pick and ban round (any mode, Daily included, Practice left out) adds a small record. The
+// Weak spots panel averages your grades by map type, side, role and the enemy's comp style.
+const PICK_LOG_MAX = 500;
+const GRADE_VAL = { S: 5, A: 4, B: 3, C: 2, D: 1, F: 0 };
+const VAL_GRADE = (v) => "FDCBAS"[Math.max(0, Math.min(5, Math.round(v)))];
+function enemyStyle(ids) {
+  const n = {};
+  for (const id of ids) { const p = styleProfile(E.hero[id]); if (p) n[p.main] = (n[p.main] || 0) + 1; }
+  const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  return top && top[1] >= 2 ? top[0] : null;
+}
+function logPick(round, grade) {
+  const { ctx, role, bans, swap } = round;
+  const log = store.get("pickLog", []);
+  log.push({ t: Date.now(), mode: round.mode, role: bans ? null : role, mm: E.map[ctx.mapId]?.mode, side: ctx.side, style: bans ? null : enemyStyle(ctx.enemies), bans: !!bans, swap: !!swap, g: grade });
+  store.set("pickLog", log.slice(-PICK_LOG_MAX));
+  renderWeakSpots();
+}
+function weakGroups(log) {
+  const groups = new Map();
+  const add = (key, label, r) => { const g = groups.get(key) || { key, label, n: 0, sum: 0 }; g.n++; g.sum += GRADE_VAL[r.g] ?? 0; groups.set(key, g); };
+  for (const r of log) {
+    if (r.bans) add("bans", "Ban rounds", r);
+    else {
+      if (r.role) add("role:" + r.role, `Picking ${ROLE_LABEL[r.role].toLowerCase()}`, r);
+      if (r.style) add("style:" + r.style, `Against ${STYLE_DETAIL[r.style].label.toLowerCase()} comps`, r);
+      if (r.swap) add("swap", "Swap decisions", r);
+    }
+    if (r.mm) add("mm:" + r.mm + (r.side || ""), `${r.mm}${r.side ? (r.side === "attack" ? ", attacking" : ", defending") : ""}`, r);
+  }
+  return [...groups.values()].map((g) => ({ ...g, avg: g.sum / g.n }));
+}
+function renderWeakSpots() {
+  const box = $("g-weak");
+  if (!box) return;
+  const log = store.get("pickLog", []);
+  const groups = weakGroups(log).filter((g) => g.n >= 3);
+  const queued = practiceQueue().length;
+  box.replaceChildren();
+  if (groups.length < 2) {
+    box.append(el("p", { className: "hint", textContent: `Play a few more pick or ban rounds and your weak and strong spots show up here (${log.length} round${log.length === 1 ? "" : "s"} so far; each group needs 3).` }));
+  } else {
+    const overall = log.reduce((a, r) => a + (GRADE_VAL[r.g] ?? 0), 0) / log.length;
+    const sorted = [...groups].sort((a, b) => a.avg - b.avg || b.n - a.n);
+    const row = (g) => el("div", { className: "ws-row" }, el("div", { className: "grade " + VAL_GRADE(g.avg), textContent: VAL_GRADE(g.avg) }),
+      el("div", { className: "ws-main" }, el("b", { textContent: g.label }), el("span", { className: "hint", textContent: `${g.n} rounds · average ${(g.avg).toFixed(1)} of 5` })),
+      el("div", { className: "ws-bar" }, el("i", { style: `width:${(g.avg / 5) * 100}%` })));
+    box.append(el("p", { className: "hint", textContent: `Your average over ${log.length} rounds is ${VAL_GRADE(overall)} (${overall.toFixed(1)} of 5).` }),
+      el("h4", { className: "ws-h", textContent: "Weakest" }), ...sorted.slice(0, 3).map(row),
+      el("h4", { className: "ws-h", textContent: "Strongest" }), ...sorted.slice(-2).reverse().filter((g) => !sorted.slice(0, 3).includes(g)).map(row));
+  }
+  const go = el("button", { className: "primary", textContent: queued ? `Practice my misses (${queued})` : "No misses to practice yet", disabled: !queued });
+  go.onclick = () => { sfx.click(); $("g-mode").value = "practice"; $("g-mode").dispatchEvent(new Event("change")); scrollTo({ top: 0, behavior: "smooth" }); };
+  box.append(el("div", { className: "row ws-go" }, go));
+}
+
+// ---------- Practice my misses ----------
+// Pick and ban rounds you graded B or lower (in any mode, Daily included) are saved here and come back,
+// exactly as they were, in the "Practice my misses" mode until you get an A or S on them.
+const PRACTICE_MAX = 60;
+const practiceQueue = () => store.get("practice", []);
+const scenarioKey = (ctx, role, bans) => [ctx.mapId, ctx.side, ctx.allies.join(","), bans ? "ban" : ctx.enemies.join(","), bans ? "" : role].join("|");
+function addPractice(round, grade) {
+  const { ctx, role, bans, choices } = round;
+  const key = scenarioKey(ctx, role, bans);
+  const q = practiceQueue().filter((x) => x.key !== key);
+  q.push({ key, ctx: { rank: ctx.rank, mapId: ctx.mapId, side: ctx.side, allies: ctx.allies, enemies: bans ? [] : ctx.enemies }, role, bans: !!bans, choices, grade, tries: 0, t: Date.now() });
+  store.set("practice", q.slice(-PRACTICE_MAX));
+}
+function updatePractice(item, grade) {
+  const q = practiceQueue().filter((x) => x.key !== item.key);
+  if (grade !== "S" && grade !== "A") q.push({ ...item, grade, tries: (item.tries || 0) + 1, t: Date.now() }); // still missed: back of the line
+  store.set("practice", q);
+}
+// Oldest first, but never the round you just played if there's another one.
+function nextPractice() {
+  const q = practiceQueue().filter((x) => E.map[x.ctx.mapId] && [...x.ctx.allies, ...x.ctx.enemies].every((id) => E.hero[id]));
+  if (!q.length) return null;
+  return q[0].key === game.lastPractice && q.length > 1 ? q[1] : q[0];
+}
+function emptyPracticeMessage(root) {
+  AREAS.challenge.state = "idle";
+  const go = el("button", { className: "primary", textContent: "Play Endless" });
+  go.onclick = () => { sfx.click(); $("g-mode").value = "endless"; $("g-mode").dispatchEvent(new Event("change")); };
+  root.append(el("div", { className: "panel empty-report" },
+    el("h3", { textContent: "Nothing to practice right now" }),
+    el("p", { className: "hint", textContent: "Pick and ban rounds you grade B or lower, in any mode (Daily too), are saved here. They come back exactly as they were until you get an A or S on them." }),
+    el("div", { className: "row" }, go)));
+}
+const ROLE_ORDER_N = { tank: 0, damage: 1, support: 2 };
+const byNameId = (a, b) => E.hero[a].name.localeCompare(E.hero[b].name);
+function drawPracticeRound(item) {
+  const m = E.map[item.ctx.mapId];
+  const ctx = { ...item.ctx };
+  const bans = item.bans;
+  const banCtx = bans ? { rank: ctx.rank, mapId: ctx.mapId, side: ctx.side ? (ctx.side === "attack" ? "defense" : "attack") : null, allies: [], enemies: ctx.allies } : null;
+  const options = (item.choices || []).filter((id) => E.hero[id] && !ctx.allies.includes(id));
+  const rankChoices = (ids) => bans
+    ? ids.map((x) => banView(E.scoreHero(x, banCtx))).sort((p, q) => q.score - p.score)
+    : E.rankHeroes(ctx, { role: item.role }).filter((r) => ids.includes(r.heroId));
+  const ranked = rankChoices(options);
+  const choices = [...options].sort(bans ? (a, b) => ROLE_ORDER_N[E.hero[a].role] - ROLE_ORDER_N[E.hero[b].role] || byNameId(a, b) : byNameId);
+  // Your team in slot order, with the empty "You" slot back where you were.
+  const allySlots = [...ctx.allies];
+  if (!bans) allySlots.splice(ROLE_SLOTS.indexOf(item.role), 0, null);
+  return { m, side: ctx.side, allies: allySlots, enemies: ctx.enemies, ctx, banCtx, bans, options, ranked, choices, rankChoices };
+}
+
+// ---------- Swap rounds ----------
+// You're on the best pick from your pool, then the enemy swaps a hero to counter you. Stay or swap?
+// Staying keeps your ultimate charge, so it gets the same head start the Swap advisor uses (3 points).
+const STAY_BONUS = 3;
+function drawSwapRound({ rand, role, rank, poolIds, usePool }) {
+  const base = drawPickRound({ rand, role, play: "endless", diff: POOL_DIFF, rank, poolIds, usePool });
+  // You're on one of the 2 best picks for the comp before the swap.
+  const top = base.ranked.slice(0, 2);
+  const cur = top[Math.floor(rand() * top.length)].heroId;
+  // The enemy brings in a hero who is strong against you, picked at random from the 2 strongest.
+  const slots = base.enemies.map((id, i) => i);
+  const i = slots[Math.floor(rand() * slots.length)];
+  const out = base.enemies[i], outRole = E.hero[out].role;
+  const pool = heroes.filter((h) => h.role === outRole && !base.enemies.includes(h.id))
+    .map((h) => ({ id: h.id, r: E.matchup(cur, h.id).rating })).sort((a, b) => a.r - b.r).slice(0, 2);
+  const inId = pool[Math.floor(rand() * pool.length)].id;
+  const enemies = base.enemies.map((id, j) => (j === i ? inId : id));
+  const ctx = { ...base.ctx, enemies };
+  const rankChoices = (ids) => E.rankHeroes(ctx, { role }).filter((r) => ids.includes(r.heroId)).map((r) => r.heroId !== cur ? r
+    : { ...r, score: Math.round((r.score + STAY_BONUS) * 10) / 10, factors: [...r.factors, { key: "stay", points: STAY_BONUS, tone: "good", headline: "Staying keeps your ultimate charge", text: "Staying keeps your ultimate charge and your spot in the fight. A swap starts both from zero." }] })
+    .sort((a, b) => b.score - a.score);
+  const options = base.options;
+  return { ...base, enemies, ctx, options, ranked: rankChoices(options), choices: [...options].sort(byNameId), rankChoices, swap: { cur, out, in: inId } };
+}
+
+// ---------- Hint lifeline (Endless) ----------
+// Once per run: name the factor that decides this round, without naming the hero. That round scores 70%.
+const HINT_MULT = 0.7;
+function hintText(round, ranked) {
+  const { ctx } = round;
+  const best = ranked[0];
+  const avg = (k) => ranked.reduce((a, r) => a + (r.factors.find((f) => f.key === k)?.points || 0), 0) / ranked.length;
+  const edge = best.factors.map((f) => ({ k: f.key, d: f.points - avg(f.key) })).sort((a, b) => b.d - a.d)[0];
+  if (!edge || edge.d < 0.5) return "No single thing decides this one: the top choices are close, so pick what fits the comp best.";
+  if (edge.k === "counters") {
+    const foe = ctx.enemies.map((e) => ({ e, v: E.matchup(best.heroId, e).rating - ranked.reduce((a, r) => a + E.matchup(r.heroId, e).rating, 0) / ranked.length })).sort((a, b) => b.v - a.v)[0];
+    return foe ? `Matchups decide this round. Think hardest about the enemy ${E.hero[foe.e].name}.` : "Matchups against the enemy team decide this round.";
+  }
+  if (edge.k === "synergy") {
+    const pal = ctx.allies.map((a) => ({ a, v: (E.duo(best.heroId, a) ?? 50) })).sort((x, y) => y.v - x.v)[0];
+    return pal ? `Duos decide this round. Who plays best with your ${E.hero[pal.a].name}?` : "Duos with your team decide this round.";
+  }
+  if (edge.k === "map") return `The map decides this round: some heroes are much better on ${E.map[ctx.mapId].name}.`;
+  if (edge.k === "side") return `The side decides this round: think about what ${ctx.side === "attack" ? "attackers" : "defenders"} need here.`;
+  if (edge.k === "style") return "Your team's comp style decides this round: pick the hero who fits how your team plays.";
+  if (edge.k === "rank") return ctx.rank === "All" ? "Raw strength decides this round: one choice simply wins more games right now." : `Strength at ${ctx.rank} decides this round.`;
+  return "Think about the enemy team first.";
+}
+function hintButton(round, ranked, choices) {
+  const wrap = el("div", { className: "hint-life" });
+  if (game.hintUsed) { wrap.append(el("span", { className: "hint", textContent: "Hint used this run." })); return wrap; }
+  const b = el("button", { className: "hint-btn", type: "button", textContent: "💡 Use my hint (this round scores 70%)" });
+  b.onclick = () => {
+    if (AREAS[round.kind].state !== "picking") return;
+    sfx.click();
+    round.hintUsed = true; game.hintUsed = true; store.set("game", game);
+    wrap.replaceChildren(el("p", { className: "hint-text", textContent: hintText(round, round.rankChoices(choices)) }));
+  };
+  wrap.append(b);
+  return wrap;
+}
+
 function newRound(kind = "challenge", quiet = false) {
   const isDaily = kind === "daily";
   const area = AREAS[kind];
   stopTimer(kind);
-  const role = isDaily ? $("d-role").value : $("g-role").value;
+  let role = isDaily ? $("d-role").value : $("g-role").value;
   const diffKey = isDaily ? $("d-diff").value : $("g-diff").value;
   const dmode = isDaily ? $("d-mode").value : null;
   // `mode` is what history shows ("daily" for every daily); `play` is how the round plays.
@@ -1189,7 +1427,7 @@ function newRound(kind = "challenge", quiet = false) {
     store.set("gRole", role); store.set("gMode", mode); store.set("gDiff", diffKey);
     if (game.key !== runKey() || game.over) resetRun();
     // Bans and Skins don't depend on your role. Only Infinite and Skins have a difficulty.
-    $("g-role").closest("label").hidden = isBanPlay(mode) || mode === "skins";
+    $("g-role").closest("label").hidden = isBanPlay(mode) || mode === "skins" || mode === "practice";
     $("g-diff").closest("label").hidden = !usesDiff(mode);
     $("g-pool").closest("label").hidden = !POOL_MODES.has(mode);
     labelDiff($("g-diff"), DIFF_LABELS[mode === "skins" ? "skins" : "picks"]);
@@ -1218,17 +1456,29 @@ function newRound(kind = "challenge", quiet = false) {
   }
   const poolIds = pools[activePool] || [];
   const usePool = usePoolFor(mode, daily);
-  const { m, side, allies, enemies, ctx, bans, options, ranked, choices, rankChoices } =
-    drawPickRound({ rand, role, play, diff, rank: isDaily ? DAILY_RANK : $("rank").value, poolIds, usePool });
+  let practice = null;
+  if (play === "practice") {
+    practice = nextPractice();
+    if (!practice) return emptyPracticeMessage(root);
+  }
+  const drawn = practice ? drawPracticeRound(practice)
+    : play === "swap" ? drawSwapRound({ rand, role, rank: $("rank").value, poolIds, usePool })
+    : drawPickRound({ rand, role, play, diff, rank: isDaily ? DAILY_RANK : $("rank").value, poolIds, usePool });
+  const { m, side, allies, ctx, bans, options, ranked, choices, rankChoices, swap } = drawn;
+  const enemies = drawn.enemies;
+  if (practice) role = practice.role;
   if (isActive(kind)) setBackdrop(m.id);
 
   root.dataset.map = m.id;
   const minis = (ids) => el("div", { className: "minis" }, ids.map((id, i) => id
-    ? el("div", { className: "mini", style: `--i:${i}` }, portrait(id), E.hero[id].name)
+    ? el("div", { className: "mini" + (swap && id === swap.in ? " swapped-in" : ""), style: `--i:${i}` }, portrait(id), E.hero[id].name)
+    : swap ? el("div", { className: "mini you on", style: `--i:${i}` }, portrait(swap.cur), `You (${E.hero[swap.cur].name})`)
     : el("div", { className: "mini you", style: `--i:${i}` }, el("div", { className: "portrait", textContent: "?" }), "You")));
   const tags = el("div", { className: "tags" },
     daily ? el("span", { className: "tag daily", textContent: `Daily ${DAILY_MODE_NAME[dmode].toLowerCase()} · round ${daily.grades.length + 1} of ${DAILY_ROUNDS}` }) : null,
     daily || infinite ? el("span", { className: "tag", textContent: (infinite ? "Infinite · " : "") + DNAME[diffKey] }) : null,
+    practice ? el("span", { className: "tag daily", textContent: `Practice · ${practice.tries ? `missed ${practice.tries + 1} times` : "missed once"} · ${practiceQueue().length} to go` }) : null,
+    swap ? el("span", { className: "tag daily", textContent: "Swap round" }) : null,
     el("span", { className: "tag", textContent: m.mode }),
     side ? el("span", { className: "tag " + side, textContent: side === "attack" ? "Attacking" : "Defending" }) : null,
     el("span", { className: "tag", textContent: ctx.rank === "All" ? "All ranks" : ctx.rank }));
@@ -1242,19 +1492,27 @@ function newRound(kind = "challenge", quiet = false) {
           el("p", { className: "hint", textContent: "The enemy team isn't locked in yet. Ban the hero who would hurt your team the most on this map. Bans remove a hero for both teams, so your own heroes aren't options." })))
     : el("div", { className: "lineups" },
         el("div", { className: "panel lineup ally" }, el("h3", { textContent: "Your team" }), minis(allies)),
-        el("div", { className: "panel lineup enemy" }, el("h3", { textContent: "Enemy team" }), minis(enemies))));
+        el("div", { className: "panel lineup enemy" }, el("h3", { textContent: "Enemy team" }), minis(enemies),
+          swap ? el("p", { className: "swap-news" }, "Swapped: ", el("s", { textContent: E.hero[swap.out].name }), " → ", el("b", { textContent: E.hero[swap.in].name })) : null)));
   const totalRole = byRole(role).filter((h) => !ctx.allies.includes(h.id)).length;
-  const title = bans ? el("div", { className: "pick-title" }, "Ban ", el("span", { textContent: "one hero" }),
+  const title = swap ? el("div", { className: "pick-title" }, "Stay on ", el("span", { textContent: E.hero[swap.cur].name }), ", or swap?",
+      el("small", { textContent: `The enemy swapped ${E.hero[swap.out].name} for ${E.hero[swap.in].name}. Staying keeps your ultimate charge, so a swap has to be clearly better to be worth it.` }))
+    : practice && !bans ? el("div", { className: "pick-title" }, "Pick your ", el("span", { textContent: ROLE_LABEL[role].toLowerCase() }),
+      el("small", { textContent: `A round you graded ${practice.grade} before. Get an A or S to clear it from practice.` }))
+    : bans ? el("div", { className: "pick-title" }, "Ban ", el("span", { textContent: "one hero" }),
       el("small", { textContent: choices.length < options.length ? `${choices.length} of ${options.length} heroes this round, picked at random. The best ban is always included.` : "Every hero not on your team." }))
     : el("div", { className: "pick-title" }, "Pick your ", el("span", { textContent: ROLE_LABEL[role].toLowerCase() }),
     usePool ? el("small", { textContent: `All ${choices.length} ${ROLE_LABEL[role].toLowerCase()} heroes from "${activePool}".` })
       : choices.length < totalRole ? el("small", { textContent: `${choices.length} of ${totalRole} ${ROLE_LABEL[role].toLowerCase()} heroes this round, picked at random. The best one is always included.` }) : null);
   root.append(title);
-  const round = { kind, ctx, role, choices, diff, mode, play, daily, rankChoices, bans };
+  const round = { kind, ctx, role, choices, diff, mode, play, daily, rankChoices, bans, practice, swap };
+  if (mode === "endless" && !daily) title.append(hintButton(round, ranked, choices));
   const grid = el("div", { className: "choices" + (bans ? " by-role" : "") });
+  let keyNo = 0;
   const choiceBtn = (id, i) => {
-    const b = el("button", { className: "choice", style: `--i:${Math.min(i, 12)}` }, portrait(id), E.hero[id].name);
+    const b = el("button", { className: "choice" + (swap && id === swap.cur ? " stay" : ""), style: `--i:${Math.min(i, 12)}` }, portrait(id), swap && id === swap.cur ? `Stay on ${E.hero[id].name}` : E.hero[id].name);
     b.dataset.id = id;
+    if (keyNo < 9) b.dataset.key = ++keyNo; // keyboard shortcut, shown on screens with a mouse
     b.onclick = () => reveal(id, round, grid);
     return b;
   };
@@ -1304,8 +1562,12 @@ function reveal(id, round, grid) {
   const mine = id ? ranked.find((r) => r.heroId === id) : null;
   const grade = mine ? E.gradeRanked(ranked, id) : "F";
   const speedBonus = isTimedPlay(round.play) && mine ? Math.round((round.timeLeft / TIME_LIMIT) * 30 * (POINTS[grade] / 100)) : 0;
-  const pts = Math.round(POINTS[grade] * diff.mult) + speedBonus;
+  const pts = Math.round((Math.round(POINTS[grade] * diff.mult) + speedBonus) * (round.hintUsed ? HINT_MULT : 1));
   const prevStreak = game.streak, prevBest = game.best;
+  // Practice queue and weak-spot stats.
+  if (round.practice) { updatePractice(round.practice, grade); game.lastPractice = round.practice.key; }
+  else if (!round.swap && grade !== "S" && grade !== "A") addPractice(round, grade);
+  if (!round.practice) logPick(round, grade);
   if (daily) { daily.grades.push(grade); daily.points += pts; saveDaily(daily); renderDailyBoard(daily); }
   else {
     game.rounds++; game.score += pts;
@@ -1538,6 +1800,21 @@ function guardSelects(kind, ids, apply) {
 guardSelects("challenge", ["g-mode", "g-role", "g-diff", "g-pool"], (id) => (id === "g-pool" ? setActivePool($("g-pool").value) : newRound("challenge")));
 guardSelects("daily", ["d-mode", "d-role", "d-diff"], () => newRound("daily"));
 $("rank").addEventListener("change", () => { if (game.key !== runKey()) newRound("challenge", true); });
+// Hero rounds: 1–9 pick the card with that number; typing a name jumps to the first hero it matches
+// (press Enter to lock it in). Typed letters reset after a short pause.
+let typed = "", typedAt = 0;
+function heroKeys(kind, e) {
+  const cards = [...$(AREAS[kind].root).querySelectorAll(".choices .choice:not(:disabled)")];
+  if (!cards.length) return false;
+  if (/^[1-9]$/.test(e.key)) { cards[+e.key - 1]?.click(); return true; }
+  if (!/^[a-z.:' ]$/i.test(e.key) || (e.key === " " && !typed)) return false;
+  typed = (performance.now() - typedAt > 900 ? "" : typed) + e.key.toLowerCase();
+  typedAt = performance.now();
+  const plain = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const hit = cards.find((c) => plain(c.textContent.trim()).startsWith(typed)) || cards.find((c) => plain(c.textContent).includes(typed));
+  if (hit) { hit.focus({ preventScroll: true }); hit.scrollIntoView({ block: "nearest" }); }
+  return true;
+}
 // Space (or Enter) starts the next round once a pick is revealed.
 addEventListener("keydown", (e) => {
   const kind = isActive("challenge") ? "challenge" : isActive("daily") ? "daily" : null;
@@ -1546,6 +1823,7 @@ addEventListener("keydown", (e) => {
   const st = AREAS[kind].state;
   if ((e.code === "Space" || e.key === "Enter") && (st === "revealed" || st === "over")) { e.preventDefault(); goNext(kind); }
   else if (st === "picking" && /^[1-4]$/.test(e.key) && $(AREAS[kind].root).querySelector(".skin-choices, .vote-choices, .perk-choices")) { $(AREAS[kind].root).querySelectorAll(".skin-choices button, .vote-choices button, .perk-choices button")[+e.key - 1]?.click(); }
+  else if (st === "picking" && !e.ctrlKey && !e.metaKey && !e.altKey && heroKeys(kind, e)) e.preventDefault();
   else if (e.code === "Space" && st === "picking") e.preventDefault(); // never re-trigger a focused hero
 });
 document.querySelector('[data-tab="challenge"]').addEventListener("click", () => {
@@ -2614,6 +2892,8 @@ renderSlots();
 renderCustom();
 renderBoard();
 renderHistory();
+renderWeakSpots();
+renderStreak();
 enhanceAll(document, { onOpen: () => sfx.click() });
 newRound("challenge", true);
 setBackdrop(mapSelect.value);

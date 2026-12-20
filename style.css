@@ -1124,3 +1124,45 @@ header { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(
 .choices.locked .choice { transition: opacity 0.4s, transform 0.4s; }
 .choices.locked .choice:not(.picked):not(.best) { filter: none; }
 .choices.locked .choice:not(.picked):not(.best) .portrait { filter: grayscale(0.7); }
+
+/* ================= keyboard picks, practice, swap rounds, hint, weak spots, daily streak ================= */
+/* Number shortcuts on the first 9 hero cards, only where there's a keyboard and mouse. */
+.choice { position: relative; }
+@media (hover: hover) and (pointer: fine) {
+  .choice[data-key]::before { content: attr(data-key); position: absolute; top: 7px; left: 9px; font: 700 11px "Nunito", sans-serif; color: var(--muted); opacity: 0.75; }
+  .choices.locked .choice[data-key]::before { display: none; }
+}
+.choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* Swap rounds */
+.mini.you.on .portrait { outline: 2px solid var(--accent); animation: none; }
+.mini.swapped-in .portrait { outline: 2px solid #ff8a80; outline-offset: 2px; }
+.mini.swapped-in::after { content: "NEW"; font: 800 10px "Nunito", sans-serif; color: #ff8a80; letter-spacing: 0.06em; }
+.swap-news { margin: 10px 0 0; font-weight: 700; } .swap-news s { color: var(--muted); } .swap-news b { color: #ff8a80; }
+.choice.stay { border-color: rgba(255, 178, 107, 0.55); }
+/* Hint lifeline */
+.hint-life { margin-top: 8px; }
+.hint-btn { font-size: 14px; padding: 6px 12px; }
+.hint-text { margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(255, 217, 125, 0.12); border: 1px solid rgba(255, 217, 125, 0.35); font: 600 15px "Nunito", sans-serif; color: #ffe2a3; }
+/* Weak spots */
+.weak-spots { margin-top: 14px; }
+.ws-h { margin: 14px 0 6px; font: 600 15px "Fredoka", sans-serif; color: var(--muted); }
+.ws-row { display: grid; grid-template-columns: auto minmax(160px, 260px) minmax(80px, 1fr); gap: 14px; align-items: center; padding: 6px 0; max-width: 720px; }
+.ws-main { display: flex; flex-direction: column; } .ws-main .hint { font-size: 13px; }
+.ws-bar { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.ws-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ffad6b, #9ee6a8); }
+.ws-go { margin-top: 12px; }
+@media (max-width: 760px) { .ws-row { grid-template-columns: auto minmax(0, 1fr) 70px; } }
+/* Daily streak */
+.daily-streak { margin-top: 14px; }
+.streak-stats { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.streak-stats > div { flex: 1; min-width: 90px; display: flex; flex-direction: column; align-items: center; padding: 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); }
+.streak-stats b { font: 700 26px "Fredoka", sans-serif; color: var(--accent); } .streak-stats span { font-size: 13px; color: var(--muted); }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 420px; }
+.cal-day { position: relative; aspect-ratio: 1; border-radius: 10px; background: rgba(255, 255, 255, 0.04); display: grid; place-items: end center; padding-bottom: 4px; }
+.cal-day.partial { background: rgba(255, 178, 107, 0.12); }
+.cal-day.done { background: rgba(158, 230, 168, 0.14); }
+.cal-day.today { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cal-date { position: absolute; top: 3px; left: 6px; font-size: 10px; color: var(--muted); }
+.cal-day .grade { width: 22px; height: 22px; font-size: 12px; border-radius: 7px; box-shadow: none; }
+@media (max-width: 760px) { .cal-date { top: 2px; left: 4px; font-size: 9px; } .cal-day .grade { width: 18px; height: 18px; font-size: 10px; border-radius: 6px; } }
+.cal-key { font-size: 12px; }
