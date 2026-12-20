@@ -3,7 +3,7 @@
 // Dev mode is for accounts whose app_metadata.role is "dev". Only the Supabase dashboard or SQL can set
 // app_metadata, so users can't give it to themselves. This only hides UI in the browser: dev mode shows
 // extra engine details, nothing secret.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=22";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=23";
 
 export const authConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 let clientPromise = null;
@@ -12,7 +12,7 @@ function loadLibrary() {
   if (window.supabase?.createClient) return Promise.resolve(window.supabase);
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
-    s.src = "vendor/supabase.js?v=22";
+    s.src = "vendor/supabase.js?v=23";
     s.onload = () => (window.supabase?.createClient ? resolve(window.supabase) : reject(new Error("Supabase didn't load")));
     s.onerror = () => reject(new Error("Couldn't download the sign-in library"));
     document.head.append(s);

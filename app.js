@@ -1,10 +1,10 @@
-import { createEngine } from "./engine.js?v=22";
-import { analyzePool } from "./analysis.js?v=22";
-import { setBackdrop, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=22";
-import { enhanceAll, enhanceSelect } from "./select.js?v=22";
-import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=22";
-import { rankPerks } from "./perks.js?v=22";
-import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=22";
+import { createEngine } from "./engine.js?v=23";
+import { analyzePool } from "./analysis.js?v=23";
+import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=23";
+import { enhanceAll, enhanceSelect } from "./select.js?v=23";
+import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=23";
+import { rankPerks } from "./perks.js?v=23";
+import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=23";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -31,12 +31,16 @@ const store = {
 };
 let storeHook = null; // account sync listens here
 
-const data = await (await fetch("data/ow-data.json")).json();
-const mapImages = await fetch("data/map-images.json").then((r) => r.json()).catch(() => ({}));
-const prevStats = await fetch("data/prev-stats.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-const perkData = await fetch("data/perks.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-const mapTraits = await fetch("data/map-traits.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-data.wiki = await fetch("data/wiki-matchups.json").then((r) => (r.ok ? r.json() : null)).catch(() => null); // see engine matchup()
+// All data files load at once (they used to load one after another, a network round trip each).
+const [data, mapImages, prevStats, perkData, mapTraits, wiki] = await Promise.all([
+  fetch("data/ow-data.json").then((r) => r.json()),
+  fetch("data/map-images.json").then((r) => r.json()).catch(() => ({})),
+  fetch("data/prev-stats.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  fetch("data/perks.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  fetch("data/map-traits.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+  fetch("data/wiki-matchups.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+]);
+data.wiki = wiki; // see engine matchup()
 const E = createEngine(data);
 const heroes = data.heroes;
 const byRole = (role) => heroes.filter((h) => h.role === role).sort((a, b) => a.name.localeCompare(b.name));
@@ -162,6 +166,9 @@ document.querySelectorAll("nav button").forEach((b) =>
   })
 );
 addEventListener("resize", movePill);
+// The page background is one still picture (fx.js), repainted only when the window's shape changes.
+setBackdrop(null);
+{ let t; addEventListener("resize", () => { clearTimeout(t); t = setTimeout(resizeScene, 250); }); }
 document.fonts?.ready.then(movePill);
 
 for (const t of data.tiers) $("rank").append(el("option", { value: t, textContent: t === "All" ? "All ranks" : t === "Grandmaster" ? "Grandmaster+" : t }));
@@ -447,8 +454,25 @@ function resultCard(r, { open = false, grade = null, i = 0, max = null, why = nu
   }
   const card = el("div", { className: "panel card" + (open ? " open" : ""), style: `--i:${i}` }, head, body);
   head.onclick = () => { card.classList.toggle("open"); sfx.click(); };
-  setTimeout(() => countUp(score, r.score), i * 55 + 100);
+  countWhenSeen(card, score, r.score, i * 55 + 100);
   return card;
+}
+// Score count-ups run only once the card is on screen. A ranked list has up to ~50 cards, and counting
+// them all at once (most of them off screen) re-laid out the page on every frame for most of a second.
+const countIO = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) { countIO.unobserve(e.target); counting.delete(e.target); const { node, target, delay } = e.target._count; setTimeout(() => countUp(node, target), delay); }
+}) : null;
+const counting = new Set();
+// Watches the card, not the number: cards off screen skip layout (content-visibility), so the number inside
+// has no box to watch until then.
+function countWhenSeen(card, node, target, delay) {
+  if (!countIO) return setTimeout(() => countUp(node, target), delay);
+  // Forget cards from past rounds (new cards aren't on the page yet while they're built, so give them time).
+  const now = Date.now();
+  for (const c of counting) if (!c.isConnected && now - c._count.at > 5000) { countIO.unobserve(c); counting.delete(c); }
+  card._count = { node, target, delay, at: now };
+  counting.add(card);
+  countIO.observe(card);
 }
 
 // Portrait that opens the hero page (used inside cards).
@@ -1015,7 +1039,7 @@ function runReview(log) {
 
 // Each game area keeps its own state (and timer) so the Challenge and Daily tabs never interfere.
 const AREAS = { challenge: { root: "g-round", state: "idle", timer: null }, daily: { root: "d-round", state: "idle", timer: null } };
-function stopTimer(kind) { const a = AREAS[kind]; if (a.timer) { cancelAnimationFrame(a.timer.raf); a.timer = null; } }
+function stopTimer(kind) { const a = AREAS[kind]; if (a.timer) { cancelAnimationFrame(a.timer.raf); a.timer.anim?.pause(); a.timer = null; } }
 const isActive = (tab) => $("tab-" + tab).classList.contains("active");
 
 // Ban phase scores a hero as if they were on the enemy side, so reword "enemy" lines to be about your team.
@@ -1129,9 +1153,10 @@ function drawPickRound({ rand, role, play, diff, rank, poolIds = [], usePool = f
   const ranked = rankChoices(options);
   let choices = rshuffle(options).slice(0, diff.choices);
   if (!choices.includes(ranked[0].heroId)) choices[0] = ranked[0].heroId; // the best answer is always offered
-  // Ban phase lists heroes by role (tank, damage, support), A to Z, so a hero is easy to find. Picks stay shuffled.
+  // Choices are listed A to Z so a hero is easy to find. Ban phase also groups them by role (tank, damage, support).
   const ROLE_ORDER = { tank: 0, damage: 1, support: 2 };
-  choices = bans ? choices.sort((a, b) => ROLE_ORDER[E.hero[a].role] - ROLE_ORDER[E.hero[b].role] || E.hero[a].name.localeCompare(E.hero[b].name)) : rshuffle(choices);
+  const byName = (a, b) => E.hero[a].name.localeCompare(E.hero[b].name);
+  choices = choices.sort(bans ? (a, b) => ROLE_ORDER[E.hero[a].role] - ROLE_ORDER[E.hero[b].role] || byName(a, b) : byName);
   return { m, side, allies, enemies, ctx, banCtx, bans, options, ranked, choices, rankChoices };
 }
 function newRound(kind = "challenge", quiet = false) {
@@ -1233,18 +1258,20 @@ function newRound(kind = "challenge", quiet = false) {
     const bar = el("div", { className: "timer" }, el("i"), el("span", { textContent: TIME_LIMIT + "s" }));
     root.append(bar);
     const t0 = performance.now();
-    let lastTick = TIME_LIMIT;
+    let lastTick = TIME_LIMIT, shown = TIME_LIMIT;
+    // The bar shrinks as one animation the browser runs off the main thread; the loop below only touches
+    // the page when the seconds label changes (it used to restyle and re-lay out the page every frame).
+    const anim = bar.firstChild.animate([{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], { duration: TIME_LIMIT * 1000, easing: "linear", fill: "forwards" });
     const tick = (t) => {
       const left = Math.max(0, TIME_LIMIT - (t - t0) / 1000);
       round.timeLeft = left;
-      bar.firstChild.style.transform = `scaleX(${left / TIME_LIMIT})`;
-      bar.lastChild.textContent = Math.ceil(left) + "s";
-      bar.classList.toggle("low", left <= 5);
-      if (Math.ceil(left) < lastTick && left <= 5 && left > 0) { lastTick = Math.ceil(left); sfx.click(); }
+      const secs = Math.ceil(left);
+      if (secs !== shown) { shown = secs; bar.lastChild.textContent = secs + "s"; bar.classList.toggle("low", left <= 5); }
+      if (secs < lastTick && left <= 5 && left > 0) { lastTick = secs; sfx.click(); }
       if (left <= 0) { area.timer = null; reveal(null, round, grid); return; }
       area.timer.raf = requestAnimationFrame(tick);
     };
-    area.timer = { raf: requestAnimationFrame(tick) };
+    area.timer = { raf: requestAnimationFrame(tick), anim };
   }
   root.append(grid);
   area.state = "picking";

@@ -21,16 +21,169 @@ export const MAP_PALETTES = {
 
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// ---------- page background ----------
+// The background used to be five full-screen layers (base gradient, aurora with a 70px blur and a mask,
+// two map backdrops with a saturate filter, and a vignette with an "overlay" film grain too faint to see
+// on the dark background, now left out), which the browser
+// re-blended on every frame it drew. On Windows browsers that draw in software or have a busy GPU
+// (Opera GX), that alone filled the frame budget. Now the same picture is painted once into one canvas,
+// and only repainted when the map or the window size changes. A map change crossfades two canvases.
+const AURORA_STOPS = [[255, 193, 120, 0.35], [255, 127, 150, 0.3], [155, 123, 255, 0.35], [90, 200, 255, 0.18], [255, 193, 120, 0.35]];
+const AS = 8; // the aurora is computed at 1/8 size and scaled up (it's a 70px blur, so no detail is lost)
+let auroraCache = null;
+// conic-gradient + radial mask + blur(70px), computed by hand in premultiplied color like CSS does.
+function auroraCanvas(W, H) {
+  const key = W + "x" + H;
+  if (auroraCache?.key === key) return auroraCache;
+  const BLUR = 70 / AS;
+  const w0 = Math.max(1, Math.ceil(W / AS)), h0 = Math.max(1, Math.ceil(H / AS));
+  const pad = Math.ceil(BLUR * 2), w = w0 + pad * 2, h = h0 + pad * 2;
+  const buf = [0, 1, 2, 3].map(() => new Float32Array(w * h));
+  for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) {
+    const px = x + 0.5 - w0 / 2, py = y + 0.5 - h0 / 2;
+    const t = (Math.atan2(px, -py) / (2 * Math.PI) + 1) % 1; // from 0deg: top, clockwise
+    const f = t * 4, i = Math.min(3, Math.floor(f)), u = f - i, A = AURORA_STOPS[i], B = AURORA_STOPS[i + 1];
+    const d = Math.hypot(px / (w0 / 2), py / (h0 / 2)); // mask: radial-gradient(closest-side, #000 30%, transparent 75%)
+    const m = d <= 0.3 ? 1 : d >= 0.75 ? 0 : 1 - (d - 0.3) / 0.45;
+    const k = (y + pad) * w + x + pad;
+    for (let ch = 0; ch < 3; ch++) buf[ch][k] = (A[ch] * A[3] + (B[ch] * B[3] - A[ch] * A[3]) * u) * m;
+    buf[3][k] = (A[3] + (B[3] - A[3]) * u) * m;
+  }
+  // Three box blurs come close to a gaussian blur of that radius.
+  const r = Math.max(1, Math.round((Math.sqrt(4 * BLUR * BLUR + 1) - 1) / 2));
+  const tmp = new Float32Array(w * h);
+  const pass = (src, dst, len, n, step, lineStep) => {
+    for (let l = 0; l < n; l++) {
+      const o = l * lineStep; let sum = 0;
+      for (let j = -r; j <= r; j++) sum += src[o + Math.min(len - 1, Math.max(0, j)) * step];
+      for (let j = 0; j < len; j++) {
+        dst[o + j * step] = sum / (2 * r + 1);
+        sum += src[o + Math.min(len - 1, j + r + 1) * step] - src[o + Math.max(0, j - r) * step];
+      }
+    }
+  };
+  for (const ch of buf) for (let k = 0; k < 3; k++) { pass(ch, tmp, w, h, 1, w); pass(tmp, ch, h, w, w, 1); }
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d"), img = g.createImageData(w, h);
+  for (let k = 0; k < w * h; k++) {
+    const al = buf[3][k];
+    img.data[k * 4 + 3] = Math.round(al * 255);
+    if (al > 0) for (let ch = 0; ch < 3; ch++) img.data[k * 4 + ch] = Math.round(Math.min(255, buf[ch][k] / al));
+  }
+  g.putImageData(img, 0, 0);
+  return (auroraCache = { key, canvas: c, pad });
+}
+// An elliptical radial gradient, like CSS radial-gradient(rx ry at cx cy, ...). Stops are [offset, r, g, b, a].
+function ellipse(g, cx, cy, rx, ry, stops, W, H) {
+  g.save();
+  g.translate(cx, cy); g.scale(rx, ry);
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  for (const [o, r, gg, b, a] of stops) gr.addColorStop(o, `rgba(${r},${gg},${b},${a})`);
+  g.fillStyle = gr;
+  g.fillRect(-cx / rx, -cy / ry, W / rx, H / ry);
+  g.restore();
+}
+const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+// The map backdrop's colors, with the old `filter: saturate(1.1)` applied to them (same matrix as CSS).
+function saturate(hex, s = 1.1) {
+  const c = rgb(hex);
+  const m = [[0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s], [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s], [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s]];
+  return m.map((r) => Math.max(0, Math.min(255, Math.round(r[0] * c[0] + r[1] * c[1] + r[2] * c[2]))));
+}
+let scratch = null;
+function paintScene(c, mapId) {
+  // Painted at half size: it's all soft gradients, so scaled up it looks the same, and it's 4x quicker.
+  const W = Math.ceil(innerWidth / 2), H = Math.ceil(innerHeight / 2);
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.scale(0.5, 0.5);
+  return paintSceneAt(g, mapId, innerWidth, innerHeight);
+}
+function paintSceneAt(g, mapId, W, H) {
+  const bg = rgb(getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#140f1d");
+  g.fillStyle = `rgb(${bg})`; g.fillRect(0, 0, W, H);
+  // The page's base glow (was the body background).
+  ellipse(g, 0.1 * W, -0.1 * H, 1200, 700, [[0, 155, 123, 255, 0.22], [0.6, 155, 123, 255, 0]], W, H);
+  ellipse(g, 1.1 * W, 0.1 * H, 1000, 600, [[0, 255, 127, 150, 0.16], [0.6, 255, 127, 150, 0]], W, H);
+  // Aurora: a box 20vmax bigger than the window on each side.
+  const vmax = Math.max(W, H) / 100, ext = 20 * vmax, aw = W + 2 * ext, ah = H + 2 * ext;
+  const a = auroraCanvas(Math.round(aw), Math.round(ah));
+  g.globalAlpha = matchMedia("(max-width: 760px)").matches ? 0.4 : 0.55;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(a.canvas, -ext - a.pad * AS, -ext - a.pad * AS, a.canvas.width * AS, a.canvas.height * AS);
+  g.globalAlpha = 1;
+  // Map backdrop, drawn on its own and then laid on at 75% (as the layer's opacity did).
+  const pal = MAP_PALETTES[mapId] || (mapId ? ["#3a2a35", "#6b4a4f", "#ffb26b"] : null);
+  if (pal) {
+    const [sky, horizon, light] = pal.map((x) => saturate(x));
+    scratch ||= document.createElement("canvas");
+    scratch.width = Math.ceil(W / 2); scratch.height = Math.ceil(H / 2);
+    const s = scratch.getContext("2d");
+    s.scale(0.5, 0.5);
+    // linear-gradient(170deg, sky 0%, horizon 70%, sky 100%)
+    const ang = (170 * Math.PI) / 180, dx = Math.sin(ang), dy = -Math.cos(ang), len = Math.abs(W * dx) + Math.abs(H * dy);
+    const lg = s.createLinearGradient(W / 2 - (dx * len) / 2, H / 2 - (dy * len) / 2, W / 2 + (dx * len) / 2, H / 2 + (dy * len) / 2);
+    lg.addColorStop(0, `rgb(${sky})`); lg.addColorStop(0.7, `rgb(${horizon})`); lg.addColorStop(1, `rgb(${sky})`);
+    s.fillStyle = lg; s.fillRect(0, 0, W, H);
+    ellipse(s, 0.2 * W, 0.85 * H, 0.8 * W, 0.6 * H, [[0, ...horizon, 0xaa / 255], [0.7, ...horizon, 0]], W, H);
+    ellipse(s, 0.75 * W, 0.18 * H, 0.6 * W, 0.45 * H, [[0, ...light, 0xcc / 255], [0.7, ...light, 0]], W, H);
+    g.globalAlpha = 0.75; g.drawImage(scratch, 0, 0, scratch.width * 2, scratch.height * 2); g.globalAlpha = 1;
+  }
+  // Vignette: radial-gradient(ellipse at 50% 30%, ...) sized to the farthest corner.
+  ellipse(g, 0.5 * W, 0.3 * H, 0.5 * W * Math.SQRT2, 0.7 * H * Math.SQRT2, [[0, 20, 15, 29, 0], [0.55, 20, 15, 29, 0.55], [1, 14, 10, 22, 0.95]], W, H);
+}
+let sceneMap, sceneSize = "", sceneJob = 0;
+function sceneHost() {
+  let host = document.querySelector(".scene");
+  if (!host) { host = document.createElement("div"); host.className = "scene"; document.body.prepend(host); }
+  return host;
+}
+// Scale the half-size picture up to the window's size. From an encoded copy, the browser decodes and
+// resizes on a background thread.
+async function fullSize(half) {
+  const W = innerWidth, H = innerHeight;
+  try {
+    const small = await new Promise((res) => half.toBlob(res));
+    return await createImageBitmap(small, { resizeWidth: W, resizeHeight: H, resizeQuality: "high" });
+  } catch {
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(half, 0, 0, W, H);
+    return createImageBitmap(c);
+  }
+}
+function showScene(mapId, fade) {
+  const host = sceneHost(), job = ++sceneJob;
+  const half = document.createElement("canvas");
+  paintScene(half, mapId);
+  sceneSize = innerWidth + "x" + innerHeight;
+  // Shown full size through a "bitmaprenderer" canvas: the picture is handed over as is (no copy, no
+  // re-upload each frame), and a picture the size of the window is the cheapest thing to draw.
+  fullSize(half).then((bmp) => {
+    if (job !== sceneJob) return bmp.close();
+    const c = document.createElement("canvas");
+    c.width = bmp.width; c.height = bmp.height;
+    c.getContext("bitmaprenderer").transferFromImageBitmap(bmp);
+    const old = [...host.children];
+    if (!fade || !old.length || reducedMotion()) { old.forEach((o) => o.remove()); host.append(c); return; }
+    c.className = "in";
+    host.append(c);
+    requestAnimationFrame(() => requestAnimationFrame(() => c.classList.remove("in")));
+    // Drop the old picture once the new one has faded in, so only one full-screen layer stays.
+    setTimeout(() => old.forEach((o) => o.isConnected && o.remove()), 1300);
+  });
+}
 /** Crossfade the page backdrop to a map's palette. */
 export function setBackdrop(mapId) {
-  const [sky, horizon, light] = MAP_PALETTES[mapId] || ["#3a2a35", "#6b4a4f", "#ffb26b"];
-  const layers = document.querySelectorAll(".backdrop");
-  const [front, back] = layers[0].classList.contains("show") ? [layers[1], layers[0]] : [layers[0], layers[1]];
-  front.style.background = `radial-gradient(ellipse 60% 45% at 75% 18%, ${light}cc, transparent 70%),
-    radial-gradient(ellipse 80% 60% at 20% 85%, ${horizon}aa, transparent 70%),
-    linear-gradient(170deg, ${sky} 0%, ${horizon} 70%, ${sky} 100%)`;
-  front.classList.add("show");
-  back.classList.remove("show");
+  if (mapId === sceneMap) return; // same map: nothing to repaint
+  const first = sceneMap === undefined;
+  sceneMap = mapId;
+  showScene(mapId, !first);
+}
+/** Repaint the background after the window's shape changes a lot (phones' toolbars don't count). */
+export function resizeScene() {
+  const [w, h] = sceneSize.split("x").map(Number);
+  if (!w || innerWidth !== w || Math.abs(innerHeight - h) / h > 0.2) showScene(sceneMap, false);
 }
 
 /** Animate a number from 0 (or its current value) to target. */
