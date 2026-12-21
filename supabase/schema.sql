@@ -34,3 +34,25 @@ drop policy if exists "update own score" on public.daily_scores;
 create policy "signed-in users read the board" on public.daily_scores for select to authenticated using (true);
 create policy "insert own score" on public.daily_scores for insert to authenticated with check ((select auth.uid()) = user_id);
 create policy "update own score" on public.daily_scores for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+-- 3. Anonymous usage counts: one row per day and event ("mode:endless", "mode:quiz", ...) with a running total.
+-- Nothing about the player is stored: no user id, no IP, no device id. The site calls bump_usage() once per
+-- mode per browser session, and only when "Share anonymous usage counts" is on in Settings.
+-- Only accounts with the dev role can read the totals (Daily answers page). Nobody can write rows directly.
+create table if not exists public.usage_daily (
+  day date not null default current_date,
+  event text not null check (event ~ '^[a-z0-9:_-]{1,40}$'),
+  n bigint not null default 0,
+  primary key (day, event)
+);
+alter table public.usage_daily enable row level security;
+drop policy if exists "dev reads usage" on public.usage_daily;
+create policy "dev reads usage" on public.usage_daily for select to authenticated
+  using ((select auth.jwt()) -> 'app_metadata' ->> 'role' = 'dev');
+create or replace function public.bump_usage(ev text) returns void
+language sql security definer set search_path = public as $$
+  insert into public.usage_daily (day, event, n) values (current_date, ev, 1)
+  on conflict (day, event) do update set n = usage_daily.n + 1;
+$$;
+revoke all on function public.bump_usage(text) from public;
+grant execute on function public.bump_usage(text) to anon, authenticated;

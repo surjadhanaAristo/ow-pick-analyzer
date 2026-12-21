@@ -28,35 +28,44 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://surjadhanaaristo.github.io/ow-pick-analyzer/">
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
-<link rel="stylesheet" href="style.css?v=26">
+<script>
+  // Apply saved display settings before the first paint (theme, text size, contrast). See applySettings in app.js.
+  try { const s = JSON.parse(localStorage.getItem("owpa.settings")) || {}, h = document.documentElement;
+    if (s.theme === "light" || (s.theme === "system" && matchMedia("(prefers-color-scheme: light)").matches)) h.classList.add("theme-light");
+    if (s.text === "large" || s.text === "larger") h.classList.add("text-" + s.text);
+    if (s.contrast) h.classList.add("contrast"); } catch {}
+</script>
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 <div class="scene"></div>
 
 <header>
   <h1><img class="logo" src="brand/mark.svg" alt="" width="36" height="36"><span class="wordmark">Pick<span>wise</span></span></h1>
-  <nav>
+  <nav role="tablist" aria-label="Sections">
     <span class="pill"></span>
-    <button data-tab="custom" class="active">Custom</button>
-    <button data-tab="challenge">Challenge</button>
-    <button data-tab="daily">Daily</button>
-    <button data-tab="maps">Maps</button>
-    <button data-tab="report">Pool report</button>
-    <button data-tab="heroes">Heroes</button>
-    <button data-tab="review">Review</button>
-    <button data-tab="pools">My pools</button>
+    <button data-tab="custom" class="active" role="tab" aria-selected="true" aria-controls="tab-custom">Custom</button>
+    <button data-tab="challenge" role="tab" aria-selected="false" aria-controls="tab-challenge">Challenge</button>
+    <button data-tab="daily" role="tab" aria-selected="false" aria-controls="tab-daily">Daily</button>
+    <button data-tab="maps" role="tab" aria-selected="false" aria-controls="tab-maps">Maps</button>
+    <button data-tab="report" role="tab" aria-selected="false" aria-controls="tab-report">Pool report</button>
+    <button data-tab="heroes" role="tab" aria-selected="false" aria-controls="tab-heroes">Heroes</button>
+    <button data-tab="review" role="tab" aria-selected="false" aria-controls="tab-review">Review</button>
+    <button data-tab="pools" role="tab" aria-selected="false" aria-controls="tab-pools">My pools</button>
   </nav>
   <div class="header-right">
     <label>Rank <select id="rank"></select></label>
     <button id="install" class="icon-btn" aria-label="Install as an app" title="Install as an app" hidden>⤓</button>
     <button id="help" class="icon-btn" aria-label="Show the tour" title="Show the tour">?</button>
+    <button id="settings" class="icon-btn" aria-label="Settings" title="Settings: theme, text size, language"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <button id="sound" class="icon-btn" aria-label="Toggle sound"></button>
   </div>
 </header>
 
-<main>
+<main id="main" tabindex="-1">
   <!-- CUSTOM MODE -->
-  <section id="tab-custom" class="tab active">
+  <section id="tab-custom" role="tabpanel" class="tab active">
     <div class="panel map-banner">
       <div class="banner-text">
         <div class="big" id="c-title"></div>
@@ -75,6 +84,7 @@
       <div class="panel team enemy"><h3>Enemy team</h3><div id="c-enemies"></div></div>
     </div>
     <div class="panel swap" id="c-swap"></div>
+    <div class="panel swap duo" id="c-duo"></div>
     <div class="panel perks" id="c-perks"></div>
     <div class="panel plan" id="c-plan"></div>
     <div class="results">
@@ -91,7 +101,7 @@
   </section>
 
   <!-- CHALLENGE MODE -->
-  <section id="tab-challenge" class="tab">
+  <section id="tab-challenge" role="tabpanel" class="tab">
     <div class="row">
       <label>Mode <select id="g-mode">
         <option value="endless">Endless</option>
@@ -101,6 +111,9 @@
         <option value="infinite">Infinite</option>
         <option value="practice">Practice my misses</option>
         <option value="swap">Swap rounds</option>
+        <option value="drill">Hero drills</option>
+        <option value="quiz">Counter quiz</option>
+        <option value="match">Friend match</option>
         <option value="skins">Skins</option>
         <option value="mapvote">Map vote</option>
         <option value="perkpick">Perk pick</option>
@@ -115,12 +128,14 @@
       <span class="hint pool-note" id="g-poolnote"></span>
       <button id="g-new" class="primary">New round</button>
       <button id="g-restart" title="Reset score, streak and rounds">Restart run</button>
+      <button id="g-friend" title="5 rounds you can send to a friend, who plays the same ones">Challenge a friend</button>
     </div>
     <div class="scoreboard">
       <div class="panel"><b id="g-score">0</b><span>Score</span></div>
       <div class="panel" id="g-streak-box"><b id="g-streak">0</b><span>Streak</span></div>
       <div class="panel"><b id="g-best">0</b><span>Best streak</span></div>
       <div class="panel"><b id="g-rounds">0</b><span>Rounds</span></div>
+      <button class="panel rating-box" id="g-rating-box" title="Your skill rating across Challenge modes. Click for details."><b><span id="g-rating">–</span><i id="g-rating-delta" class="rating-delta"></i></b><span>Rating</span></button>
     </div>
     <div id="g-round"></div>
     <details class="panel history">
@@ -131,10 +146,14 @@
       <summary>Weak spots</summary>
       <div id="g-weak"></div>
     </details>
+    <details class="panel history achievements">
+      <summary id="g-ach-sum">Achievements</summary>
+      <div id="g-ach"></div>
+    </details>
   </section>
 
   <!-- DAILY CHALLENGE -->
-  <section id="tab-daily" class="tab">
+  <section id="tab-daily" role="tabpanel" class="tab">
     <div class="row">
       <label>Mode <select id="d-mode">
         <option value="picks">Picks (5 rounds)</option>
@@ -142,6 +161,7 @@
         <option value="timed">Timed pick (15s)</option>
         <option value="timedban">Timed ban (15s)</option>
         <option value="skins">Skins</option>
+        <option value="weekly">Weekly (all roles)</option>
       </select></label>
       <label>Role <select id="d-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
       <label>Difficulty <select id="d-diff">
@@ -165,7 +185,7 @@
   </section>
 
   <!-- MAPS -->
-  <section id="tab-maps" class="tab">
+  <section id="tab-maps" role="tabpanel" class="tab">
     <h2 class="rep-h">Best heroes <span>by map</span></h2>
     <div class="row">
       <div class="role-tabs" id="h-maproles">
@@ -183,7 +203,7 @@
   </section>
 
   <!-- POOL REPORT -->
-  <section id="tab-report" class="tab">
+  <section id="tab-report" role="tabpanel" class="tab">
     <div class="row">
       <label>Pool <select id="r-pool"></select></label>
       <label>Role <select id="r-role"><option value="tank">Tank</option><option value="damage">Damage</option><option value="support">Support</option></select></label>
@@ -192,7 +212,7 @@
   </section>
 
   <!-- HEROES -->
-  <section id="tab-heroes" class="tab">
+  <section id="tab-heroes" role="tabpanel" class="tab">
     <h2 class="rep-h">Patch <span>changes</span></h2>
     <div class="panel patch" id="h-patch"></div>
     <h2 class="rep-h">Compare <span>two heroes</span></h2>
@@ -214,7 +234,7 @@
   </section>
 
   <!-- POST-MATCH REVIEW -->
-  <section id="tab-review" class="tab">
+  <section id="tab-review" role="tabpanel" class="tab">
     <h2 class="rep-h">Post-match <span>review</span></h2>
     <div class="panel rv-intro">
       <p>Upload a screenshot of the end-of-match scoreboard (the Tab screen). Tap each hero icon to read it, check the teams, then see how your pick rated against the current meta for that map and those teams.</p>
@@ -233,7 +253,7 @@
   </section>
 
   <!-- POOLS -->
-  <section id="tab-pools" class="tab">
+  <section id="tab-pools" role="tabpanel" class="tab">
     <div class="row">
       <label>Pool <select id="p-select"></select></label>
       <label>Name <input id="p-name" placeholder="e.g. a friend's name"></label>
@@ -250,6 +270,6 @@
 </main>
 
 <footer id="footer"></footer>
-<script type="module" src="app.js?v=26"></script>
+<script type="module" src="app.js?v=27"></script>
 </body>
 </html>

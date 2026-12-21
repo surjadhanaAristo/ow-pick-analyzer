@@ -3,7 +3,7 @@
 // Dev mode is for accounts whose app_metadata.role is "dev". Only the Supabase dashboard or SQL can set
 // app_metadata, so users can't give it to themselves. This only hides UI in the browser: dev mode shows
 // extra engine details, nothing secret.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=26";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=27";
 
 export const authConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 let clientPromise = null;
@@ -13,7 +13,7 @@ function loadLibrary() {
   if (window.supabase?.createClient) return Promise.resolve(window.supabase);
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
-    s.src = "vendor/supabase.js?v=26";
+    s.src = "vendor/supabase.js?v=27";
     s.onload = () => (window.supabase?.createClient ? resolve(window.supabase) : reject(new Error("Supabase didn't load")));
     s.onerror = () => reject(new Error("Couldn't download the sign-in library"));
     document.head.append(s);
@@ -58,4 +58,10 @@ export async function sendMagicLink(email) {
 export async function signOut() {
   const sb = await getClient();
   if (sb) await sb.auth.signOut();
+}
+
+// Anonymous usage count (see supabase/schema.sql, part 3). A plain request, so the sign-in library isn't needed.
+export function bumpUsage(event) {
+  if (!authConfigured) return;
+  fetch(`${SUPABASE_URL}/rest/v1/rpc/bump_usage`, { method: "POST", keepalive: true, headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ ev: event }) }).catch(() => {});
 }

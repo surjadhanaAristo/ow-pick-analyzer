@@ -42,8 +42,13 @@ You get a random map and teams, and you pick the best hero from your pool (set r
 - **Infinite**: every hero, and the run ends at your first pick below B
 - **Practice my misses**: rounds you graded B or lower come back as they were, until you get an A or S
 - **Swap rounds**: the enemy swaps in a counter to you, and you decide whether to stay or switch
+- **Hero drills**: pick the hero you main; each round you decide whether to stay on them or swap
+- **Counter quiz**: one enemy hero, four of your role; who wins that matchup?
+- **Friend match**: 5 rounds you can send as a link; your friend plays the same ones and sees your score
 - **Skins**: guess the hero from a cropped skin
 - **Daily**: the same 5 rounds for everyone, so you can compare scores with friends, with a streak and a 5-week calendar
+
+The Daily tab also has a **Weekly** challenge (5 rounds, mixed roles, Hard) with its own board. Challenge modes add up to a **skill rating** and unlock **achievements**. Custom has **Duo picks** for when you queue with a friend. **Settings** (gear icon) has a light theme, larger text, high contrast, and French, Spanish and Portuguese menus.
 
 Press 1–9 or type a hero's name to pick from the keyboard. Endless gives you one hint per run, and **Weak spots** shows your average grade by map type, side, role and enemy comp.
 

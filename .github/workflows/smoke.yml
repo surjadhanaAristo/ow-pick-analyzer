@@ -23,8 +23,11 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Check the JavaScript parses
         run: for f in *.js; do node --check "$f"; done
+      - name: Scoring tests
+        run: node --test tests/engine.test.mjs
       - name: Open every tab and mode at desktop and phone size
         run: |
           python3 -m http.server 8765 >/dev/null 2>&1 &
           sleep 1
           node tests/smoke.mjs
+          node tests/perf.mjs

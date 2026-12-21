@@ -8,7 +8,7 @@ Sign-in is off until `config.js` has a Supabase project URL and key. To turn it 
 2. **Authentication > Sign In / Providers**: make sure **Email** is enabled (magic links are on by default).
 3. **Authentication > URL Configuration**: set **Site URL** to your site's address and add it to **Redirect URLs**, plus `http://localhost:8000/` for local testing.
 4. **Project Settings > API**: copy the **Project URL** and the **publishable** key (or legacy **anon public** key) into `config.js`. Both are meant to be public.
-5. Run [`schema.sql`](schema.sql) once (**SQL Editor > New query > Run**). It creates the sync and daily-score tables and turns on Row Level Security, so each person can only read and write their own sync data and their own score row.
+5. Run [`schema.sql`](schema.sql) once (**SQL Editor > New query > Run**). It creates the sync and daily-score tables and turns on Row Level Security, so each person can only read and write their own sync data and their own score row. Part 3 adds anonymous usage counts (a daily total per mode, nothing about the player); running the whole file again is safe.
 
 The Supabase JS library (v2.120.1, MIT) is vendored in `vendor/` and only downloads once sign-in is configured.
 
