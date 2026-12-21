@@ -101,6 +101,9 @@
         <option value="infinite">Infinite</option>
         <option value="practice">Practice my misses</option>
         <option value="swap">Swap rounds</option>
+        <option value="drill">Hero drills</option>
+        <option value="quiz">Counter quiz</option>
+        <option value="match">Friend match</option>
         <option value="skins">Skins</option>
         <option value="mapvote">Map vote</option>
         <option value="perkpick">Perk pick</option>
@@ -115,12 +118,14 @@
       <span class="hint pool-note" id="g-poolnote"></span>
       <button id="g-new" class="primary">New round</button>
       <button id="g-restart" title="Reset score, streak and rounds">Restart run</button>
+      <button id="g-friend" title="5 rounds you can send to a friend, who plays the same ones">Challenge a friend</button>
     </div>
     <div class="scoreboard">
       <div class="panel"><b id="g-score">0</b><span>Score</span></div>
       <div class="panel" id="g-streak-box"><b id="g-streak">0</b><span>Streak</span></div>
       <div class="panel"><b id="g-best">0</b><span>Best streak</span></div>
       <div class="panel"><b id="g-rounds">0</b><span>Rounds</span></div>
+      <button class="panel rating-box" id="g-rating-box" title="Your skill rating across Challenge modes. Click for details."><b><span id="g-rating">–</span><i id="g-rating-delta" class="rating-delta"></i></b><span>Rating</span></button>
     </div>
     <div id="g-round"></div>
     <details class="panel history">
@@ -130,6 +135,10 @@
     <details class="panel history weak-spots">
       <summary>Weak spots</summary>
       <div id="g-weak"></div>
+    </details>
+    <details class="panel history achievements">
+      <summary id="g-ach-sum">Achievements</summary>
+      <div id="g-ach"></div>
     </details>
   </section>
 
@@ -142,6 +151,7 @@
         <option value="timed">Timed pick (15s)</option>
         <option value="timedban">Timed ban (15s)</option>
         <option value="skins">Skins</option>
+        <option value="weekly">Weekly (all roles)</option>
       </select></label>
       <label>Role <select id="d-role"><option value="tank">Tank</option><option value="damage" selected>Damage</option><option value="support">Support</option></select></label>
       <label>Difficulty <select id="d-diff">
