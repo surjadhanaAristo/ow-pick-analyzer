@@ -1526,8 +1526,8 @@ const newSeed = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 function matchState() { return store.get("match", null); }
 function startMatch(m) {
   store.set("match", { seed: m.seed, role: m.role, grades: [], points: 0, from: m.from || null });
-  $("g-mode").value = "match"; store.set("gMode", "match");
-  $("g-role").value = m.role;
+  setGuarded("g-mode", "match"); store.set("gMode", "match");
+  setGuarded("g-role", m.role);
   resetRun(); newRound("challenge");
 }
 function matchLink(m) {
@@ -1535,11 +1535,12 @@ function matchLink(m) {
   const me = m.grades.length >= MATCH_ROUNDS ? `-${m.points}-${m.grades.join("")}-${encodeURIComponent(name)}` : "";
   return `${location.origin}${location.pathname}#match-${m.seed}-${m.role}${me}`;
 }
+function safeDecode(t) { try { return decodeURIComponent(t); } catch { return t; } }
 function loadMatchFromHash() {
-  const x = location.hash.match(/^#match-([A-Z0-9]{4,10})-(tank|damage|support)(?:-(\d{1,4})-([SABCDF]{5})-([^-]*))?$/);
+  const x = location.hash.match(/^#match-([A-Z0-9]{4,10})-(tank|damage|support)(?:-(\d{1,4})-([SABCDF]{5})-(.*))?$/);
   if (!x) return false;
   history.replaceState(null, "", location.pathname + location.search);
-  const from = x[3] ? { points: +x[3], grades: x[4].split(""), name: decodeURIComponent(x[5] || "") || "Your friend" } : null;
+  const from = x[3] ? { points: +x[3], grades: x[4].split(""), name: safeDecode(x[5] || "").slice(0, 20) || "Your friend" } : null;
   document.querySelector('nav [data-tab="challenge"]').click();
   startMatch({ seed: x[1], role: x[2], from });
   return true;
@@ -2215,8 +2216,13 @@ function confirmSwitch(kind, id, onYes, onNo) {
   yes.onclick = () => { answered = true; if (skip.firstChild.checked) store.set(daily ? "noWarnDaily" : "noWarnRun", true); close(); onYes(); };
   no.onclick = () => { close(); };
 }
+// Last confirmed value of each guarded select, so "Cancel" can put it back.
+const guardPrev = {};
+// Set a guarded select from code (not by the player), keeping its "previous" value in step.
+function setGuarded(id, value) { $(id).value = value; if (id in guardPrev) guardPrev[id] = value; }
 function guardSelects(kind, ids, apply) {
-  const prev = Object.fromEntries(ids.map((id) => [id, $(id).value]));
+  const prev = guardPrev;
+  for (const id of ids) prev[id] = $(id).value;
   for (const id of ids) $(id).addEventListener("change", () => {
     const next = $(id).value;
     // The pool select is also set by other tabs, so its "previous" value is always the active pool.
