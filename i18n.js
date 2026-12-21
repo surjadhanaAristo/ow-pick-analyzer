@@ -125,7 +125,6 @@ const T = {
   "You're offline. Using saved data.": ["Hors ligne. Données enregistrées utilisées.", "Sin conexión. Usando datos guardados.", "Sem conexão. Usando dados salvos."],
   "Back online.": ["De nouveau en ligne.", "De nuevo en línea.", "Conectado de novo."],
 };
-export const LANGS = [["en", "English"], ["fr", "Français"], ["es", "Español"], ["pt", "Português (Brasil)"]];
 const IDX = { fr: 0, es: 1, pt: 2 };
 
 export function startTranslating(lang) {

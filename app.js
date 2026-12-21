@@ -1,11 +1,10 @@
-import { createEngine } from "./engine.js?v=26";
-import { analyzePool } from "./analysis.js?v=26";
-import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=26";
-import { enhanceAll, enhanceSelect } from "./select.js?v=26";
-import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=26";
-import { rankPerks } from "./perks.js?v=26";
-import { LANGS, startTranslating } from "./i18n.js?v=26";
-import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=26";
+import { createEngine } from "./engine.js?v=27";
+import { analyzePool } from "./analysis.js?v=27";
+import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, setMuted, perfectRead, getVolume, setVolume } from "./fx.js?v=27";
+import { enhanceAll, enhanceSelect } from "./select.js?v=27";
+import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=27";
+import { rankPerks } from "./perks.js?v=27";
+import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient, bumpUsage } from "./auth.js?v=27";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
 const USE_PORTRAITS = true;
@@ -58,7 +57,7 @@ function portrait(id) {
   if (!USE_PORTRAITS) return badge();
   // A 144px copy from data/portraits (about 8 KB, scripts/fetch_portraits.py) instead of Blizzard's
   // 256px PNG (about 190 KB). A hero without a copy yet falls back to Blizzard's image, then to a badge.
-  const img = el("img", { className: "portrait", src: `data/portraits/${id}.webp`, alt: h.name, loading: "lazy", decoding: "async" });
+  const img = el("img", { className: "portrait", src: `data/portraits/${id}.webp`, alt: "", loading: "lazy", decoding: "async" }); // the name is always shown beside it
   img.onerror = () => { if (img.src !== h.portrait) img.src = h.portrait; else img.replaceWith(badge()); };
   return img;
 }
@@ -165,6 +164,7 @@ document.querySelectorAll("nav button").forEach((b) =>
     if (b.classList.contains("active")) return;
     sfx.tab();
     document.querySelectorAll("nav button, .tab").forEach((x) => x.classList.remove("active"));
+    document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
     b.classList.add("active");
     $("tab-" + b.dataset.tab).classList.add("active");
     movePill();
@@ -511,7 +511,7 @@ function countWhenSeen(card, node, target, delay) {
 // Portrait that opens the hero page (used inside cards).
 function heroLink(id) {
   const p = portrait(id);
-  const b = el("span", { className: "hero-link", title: `About ${E.hero[id].name}`, tabIndex: 0, role: "button" }, p);
+  const b = el("span", { className: "hero-link", title: `About ${E.hero[id].name}`, ariaLabel: `About ${E.hero[id].name}`, tabIndex: 0, role: "button" }, p);
   const open = (e) => { e.stopPropagation(); openHeroSheet(id); };
   b.onclick = open;
   b.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && open(e);
@@ -768,6 +768,7 @@ function openPicker(role, current, taken, onPick) {
     el("div", { className: "sheet-head" }, el("h3", { textContent: `Choose a ${ROLE_LABEL[role].toLowerCase()} hero` }), search, clear, x), grid));
   modal.onclick = (e) => { if (e.target === modal) close(); }; // an on-handler returning false would cancel clicks inside (checkboxes, forms)
   document.body.append(modal);
+  dialogA11y(modal);
   draw();
   search.focus({ preventScroll: true });
 }
@@ -1507,6 +1508,7 @@ function answerQuiz(id, round, grid) {
   });
   const explain = el("div", { className: "quiz-explain" }, el("p", { className: "hint", textContent: "Each number is the matchup rating: how much more often that hero wins the fight against " + f.name + " (from stats, and the Overwatch Wiki where they agree)." }), ...rows);
   $(area.root).querySelector(".quiz-result").replaceChildren(verdict, explain);
+  announceVerdict(verdict);
   renderHistory();
   sfx.grade(grade);
   renderBoard(["score", "rounds", "streak", "best"].filter((k) => k !== "best" || game.best !== prevBest));
@@ -1583,6 +1585,31 @@ function weekKey(d = new Date()) {
   return `${y}-W${String(w).padStart(2, "0")}`;
 }
 const weeklyRole = (key, i) => ["tank", "damage", "support"][Math.floor(seeded(`${key}|${i}|role`)() * 3)];
+
+// ---------- screen readers ----------
+// Results are read out from one polite live region, and every dialog is a labelled modal dialog that
+// takes focus when it opens and gives it back when it closes.
+const srLive = el("div", { className: "visually-hidden", id: "sr-live" });
+srLive.setAttribute("aria-live", "polite"); srLive.setAttribute("role", "status");
+document.body.append(srLive);
+function announce(text) { srLive.textContent = ""; setTimeout(() => { srLive.textContent = text; }, 60); }
+function announceVerdict(verdict) {
+  const g = verdict.querySelector(".grade")?.textContent;
+  const t = [...verdict.querySelectorAll(".title, .hint")].map((n) => n.textContent).join(". ");
+  announce(`Grade ${g}. ${t}`);
+}
+function dialogA11y(modal) {
+  const sheet = modal.querySelector(".sheet") || modal.firstElementChild;
+  sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-modal", "true");
+  const head = sheet.querySelector("h2, h3");
+  if (head) { head.id ||= "dlg-" + Math.random().toString(36).slice(2, 8); sheet.setAttribute("aria-labelledby", head.id); }
+  const back = document.activeElement;
+  requestAnimationFrame(() => (sheet.querySelector("input:not([type=checkbox]), select, .sheet-x, button") || sheet).focus({ preventScroll: true }));
+  new MutationObserver((_, obs) => { if (!modal.isConnected) { obs.disconnect(); if (back?.isConnected) back.focus({ preventScroll: true }); } }).observe(document.body, { childList: true });
+}
+// Grade tiles that aren't played yet read as "not played" rather than a dot.
+new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) for (const g of [n, ...n.querySelectorAll(".grade.empty")]) if (g.classList?.contains("empty")) g.setAttribute("aria-label", "not played"); })
+  .observe(document.querySelector("main"), { childList: true, subtree: true });
 
 // ---------- Skill rating and achievements ----------
 // Rating: like chess Elo. Each graded round is a "game" against the round's difficulty (more choices, a
@@ -1749,7 +1776,15 @@ function hintButton(round, ranked, choices) {
   return wrap;
 }
 
+// Counts each mode once per browser session, when the player allows it in Settings (on by default).
+function countMode(mode) {
+  if (!settings().usage || location.hostname === "localhost" || location.hostname === "127.0.0.1") return;
+  const k = "owpa.counted." + mode;
+  try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch { return; }
+  bumpUsage("mode:" + mode);
+}
 function newRound(kind = "challenge", quiet = false) {
+  countMode(kind === "daily" ? "daily-" + $("d-mode").value : $("g-mode").value);
   const isDaily = kind === "daily";
   const area = AREAS[kind];
   stopTimer(kind);
@@ -1980,6 +2015,7 @@ function reveal(id, round, grid) {
     devMode && daily ? devLadder(round, ranked) : null,
   ].filter(Boolean);
   root.append(verdict, ...rest);
+  announceVerdict(verdict);
   renderHistory();
 
   setTimeout(() => {
@@ -2073,8 +2109,28 @@ async function openDevDaily() {
   openModal(el("div", { className: "dev-daily" },
     el("h2", {}, el("span", { className: "dev-tag", textContent: "DEV" }), " Daily ", el("span", { textContent: "answers" })),
     el("div", { className: "row dev-controls" }, field("Day", day), field("Mode", mode), field("Role", role), field("Difficulty", diff), prev, next),
-    out), "wide");
+    out, usagePanel()), "wide");
   draw();
+}
+// Dev only: anonymous play counts per mode for the last 14 days (supabase/schema.sql, part 3).
+function usagePanel() {
+  const box = el("details", { className: "panel dev-ladder usage-panel" }, el("summary", {}, el("span", { className: "dev-tag", textContent: "DEV" }), " Usage counts (last 14 days)"));
+  box.addEventListener("toggle", async () => {
+    if (!box.open || box.dataset.done) return;
+    box.dataset.done = "1";
+    const sb = await getClient();
+    const since = new Date(Date.now() - 13 * 864e5).toISOString().slice(0, 10);
+    const { data: rows, error } = sb ? await sb.from("usage_daily").select("day,event,n").gte("day", since) : { error: { message: "Sign-in isn't set up" } };
+    if (error) { box.append(el("p", { className: "hint", textContent: `Not available: ${error.message}. Run part 3 of supabase/schema.sql to turn it on.` })); return; }
+    const tot = {};
+    for (const r of rows) tot[r.event] = (tot[r.event] || 0) + Number(r.n);
+    const list = Object.entries(tot).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(1, ...list.map((x) => x[1]));
+    box.append(list.length ? el("div", { className: "usage-list" }, list.map(([ev, n]) => el("div", { className: "ws-row" },
+      el("b", { textContent: ev.replace(/^mode:/, "") }), el("span", { className: "hint", textContent: `${n} sessions` }), el("div", { className: "ws-bar" }, el("i", { style: `width:${(n / max) * 100}%` })))))
+      : el("p", { className: "hint", textContent: "No counts yet." }));
+  });
+  return box;
 }
 
 // ---------- daily leaderboard ----------
@@ -2525,6 +2581,7 @@ async function castVote(key, round, grid) {
           el("span", { className: "fit-mark", textContent: f.good === true ? "✓" : f.good === false ? "✗" : "•", ariaHidden: "true" }), el("span", {}, ...rich(f.text))))) : null);
     }));
   $(AREAS[round.kind].root).querySelector(".vote-result").replaceChildren(verdict, explain);
+  announceVerdict(verdict);
   renderHistory();
   sfx.grade(grade);
   renderBoard(["score", "rounds", "streak", "best"].filter((k) => k !== "best" || game.best !== prevBest));
@@ -2911,6 +2968,7 @@ function openModal(content, cls = "", onClose = null) {
   const modal = el("div", { className: "modal" }, el("div", { className: "panel sheet " + cls }, x, content));
   modal.onclick = (e) => { if (e.target === modal) close(); }; // an on-handler returning false would cancel clicks inside (checkboxes, forms)
   document.body.append(modal);
+  dialogA11y(modal);
   sfx.open();
   return close;
 }
@@ -3415,8 +3473,9 @@ function whyNot(id, { ctx, role, among = null }) {
 
 // ---------- settings: theme, text size, contrast, language, usage counts ----------
 // Applied to <html> as classes. index.html applies them before the page paints, so there's no flash.
-const SETTINGS_DEFAULT = { theme: "dark", text: "normal", contrast: false, lang: "en", usage: true };
-const settings = () => ({ ...SETTINGS_DEFAULT, ...store.get("settings", {}) });
+const LANGS = [["en", "English"], ["fr", "Français"], ["es", "Español"], ["pt", "Português (Brasil)"]];
+// A function declaration, so code that runs while the page starts up can read settings before this line.
+function settings() { return { theme: "dark", text: "normal", contrast: false, lang: "en", usage: true, ...store.get("settings", {}) }; }
 function applySettings(s = settings()) {
   const h = document.documentElement;
   const light = s.theme === "light" || (s.theme === "system" && matchMedia("(prefers-color-scheme: light)").matches);
@@ -3459,7 +3518,17 @@ function openSettings() {
   enhanceSelect(lang, { onOpen: () => sfx.click() });
 }
 applySettings();
-if (settings().lang !== "en") startTranslating(settings().lang);
+// Translations load only for players who picked another language.
+if (settings().lang !== "en") import("./i18n.js?v=27").then((m) => m.startTranslating(settings().lang)).catch(() => {});
+
+// ---------- offline indicator ----------
+// The app works offline from saved files (sw.js). A small pill says so, and a note says when you're back.
+{
+  const pill = el("div", { className: "offline-pill", role: "status", hidden: navigator.onLine }, el("i"), el("span", { textContent: "You're offline. Using saved data." }));
+  document.body.append(pill);
+  addEventListener("offline", () => { pill.hidden = false; });
+  addEventListener("online", () => { pill.hidden = true; toast("Back online."); });
+}
 
 // ---------- install as an app (PWA) ----------
 if ("serviceWorker" in navigator && location.protocol === "https:") {

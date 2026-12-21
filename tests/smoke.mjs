@@ -5,8 +5,8 @@ import { chromium, devices } from "playwright";
 
 const BASE = `http://localhost:${process.env.PORT || 8765}/`;
 const TABS = ["custom", "challenge", "daily", "maps", "report", "heroes", "review", "pools"];
-const CHALLENGE = ["endless", "timed", "bans", "timedban", "infinite", "swap", "practice", "mapvote", "perkpick"];
-const DAILY = ["picks", "bans", "timed", "timedban"];
+const CHALLENGE = ["endless", "timed", "bans", "timedban", "infinite", "swap", "drill", "quiz", "match", "practice", "mapvote", "perkpick"];
+const DAILY = ["picks", "bans", "timed", "timedban", "weekly"];
 const setSel = (p, id, v) => p.evaluate(([id, v]) => { const s = document.getElementById(id); s.value = v; s.dispatchEvent(new Event("change")); }, [id, v]);
 
 const failures = [];
@@ -38,6 +38,7 @@ for (const [label, opts] of [["desktop", { viewport: { width: 1280, height: 900 
     if (m === "perkpick") { await page.locator("#g-round .perk-choice").nth(0).click(); await page.locator("#g-round .perk-choice").nth(2).click(); await page.waitForTimeout(400); }
     else { await page.locator("#g-round .choice, #g-round .vote-card").first().click(); await page.waitForTimeout(400); }
     if (m === "mapvote") { await page.locator("#g-round .vote-card").first().click(); await page.waitForTimeout(400); }
+    if (m === "drill") { await page.locator("#g-round .choice").first().click(); await page.waitForTimeout(400); } // first click chose the hero you main
     if (!(await page.locator("#g-round .verdict").count())) throw new Error("no verdict after picking");
   });
   await page.click('nav [data-tab="daily"]');
@@ -45,6 +46,20 @@ for (const [label, opts] of [["desktop", { viewport: { width: 1280, height: 900 
     await setSel(page, "d-mode", m); await page.waitForTimeout(500);
     await page.locator("#d-round .choice").first().click(); await page.waitForTimeout(400);
     if (!(await page.locator("#d-round .verdict").count())) throw new Error("no verdict after picking");
+  });
+  await step("duo picks", async () => {
+    await page.click('nav [data-tab="custom"]'); await page.locator("#c-duo .duo-tabs button", { hasText: "Support" }).click(); await page.waitForTimeout(300);
+    if (!(await page.locator("#c-duo .duo-row").count())) throw new Error("no duo pairs");
+  });
+  await step("settings", async () => {
+    await page.click("#settings"); await page.locator(".settings-sheet button", { hasText: "Light" }).click();
+    if (!(await page.evaluate(() => document.documentElement.classList.contains("theme-light")))) throw new Error("light theme didn't apply");
+    await page.locator(".settings-sheet button", { hasText: "Dark" }).click(); await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+  });
+  await step("rating and achievements", async () => {
+    await page.click('nav [data-tab="challenge"]'); await page.click("#g-rating-box"); await page.waitForTimeout(300);
+    if (!(await page.locator(".rating-sheet").count())) throw new Error("rating sheet didn't open");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
   });
   await step("hero page", async () => { await page.click('nav [data-tab="heroes"]'); await page.locator(".browse-hero").first().click(); await page.waitForTimeout(500); await page.keyboard.press("Escape"); });
   await step("post-match review by hand", async () => {

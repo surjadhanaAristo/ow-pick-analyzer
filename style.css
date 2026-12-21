@@ -1296,3 +1296,11 @@ html.theme-light nav { background: rgba(120, 80, 60, 0.1); }
 /* map cards sit on map art, so their rows keep the dark look */
 html.theme-light :is(.bm-hero, .bm-tips) { --text: #fbefe6; --muted: #d9c8be; --good: #9ee6a8; --bad: #ff9a8f; --accent: #ffb26b; color: var(--text); }
 html.theme-light .map-banner .tag.daily { background: rgba(195, 166, 255, 0.35); color: #fff; }
+.skip-link { position: absolute; left: 12px; top: -60px; z-index: 300; padding: 10px 16px; border-radius: 12px; background: var(--accent); color: #2a1a12; font-weight: 800; text-decoration: none; }
+.skip-link:focus { top: 12px; }
+main:focus { outline: none; }
+/* ---------- offline indicator ---------- */
+.offline-pill { position: fixed; z-index: 230; left: 14px; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: #281d30; border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 14px; font-weight: 700; }
+.offline-pill[hidden] { display: none; }
+.offline-pill i { width: 9px; height: 9px; border-radius: 50%; background: #ffb26b; }
+html.theme-light .offline-pill { background: #fffaf5; }
