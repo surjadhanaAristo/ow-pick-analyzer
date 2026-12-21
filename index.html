@@ -28,6 +28,13 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://surjadhanaaristo.github.io/ow-pick-analyzer/">
 <meta name="claude:search" content="An Overwatch 5v5 hero pick helper. Set the map, side, rank and both team comps to see your hero pool ranked with reasons, or play a randomized challenge where you pick the best hero and get graded with points and streaks. Cozy warm interface with glassy panels, painted map backdrops, animations and soft sounds.">
+<script>
+  // Apply saved display settings before the first paint (theme, text size, contrast). See applySettings in app.js.
+  try { const s = JSON.parse(localStorage.getItem("owpa.settings")) || {}, h = document.documentElement;
+    if (s.theme === "light" || (s.theme === "system" && matchMedia("(prefers-color-scheme: light)").matches)) h.classList.add("theme-light");
+    if (s.text === "large" || s.text === "larger") h.classList.add("text-" + s.text);
+    if (s.contrast) h.classList.add("contrast"); } catch {}
+</script>
 <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
@@ -50,6 +57,7 @@
     <label>Rank <select id="rank"></select></label>
     <button id="install" class="icon-btn" aria-label="Install as an app" title="Install as an app" hidden>⤓</button>
     <button id="help" class="icon-btn" aria-label="Show the tour" title="Show the tour">?</button>
+    <button id="settings" class="icon-btn" aria-label="Settings" title="Settings: theme, text size, language"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <button id="sound" class="icon-btn" aria-label="Toggle sound"></button>
   </div>
 </header>

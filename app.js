@@ -4,6 +4,7 @@ import { setBackdrop, resizeScene, countUp, confetti, floatText, sfx, isMuted, s
 import { enhanceAll, enhanceSelect } from "./select.js?v=26";
 import { readKit, headToHead, SUBROLE_JOB, ROLE_JOB_FALLBACK, STYLE_DETAIL, styleProfile, mapTips, mapFit } from "./kit.js?v=26";
 import { rankPerks } from "./perks.js?v=26";
+import { LANGS, startTranslating } from "./i18n.js?v=26";
 import { authConfigured, watchSession, sendMagicLink, signOut, isDevUser, getClient } from "./auth.js?v=26";
 
 // Set to false to replace Blizzard portraits with role-colored initial badges (for publishing).
@@ -3314,6 +3315,7 @@ renderHistory();
 renderWeakSpots();
 renderStreak();
 renderAchievements(); paintRating();
+$("settings").onclick = () => { sfx.click(); openSettings(); };
 $("g-rating-box").onclick = () => { sfx.click(); openRating(); };
 enhanceAll(document, { onOpen: () => sfx.click() });
 newRound("challenge", true);
@@ -3410,6 +3412,54 @@ function whyNot(id, { ctx, role, among = null }) {
       : [el("li", { textContent: `No single change gets them to #1 here. The gap is too big, so ${name(id)} is just a weaker fit for this setup.` })]));
   openModal(body, "why-sheet");
 }
+
+// ---------- settings: theme, text size, contrast, language, usage counts ----------
+// Applied to <html> as classes. index.html applies them before the page paints, so there's no flash.
+const SETTINGS_DEFAULT = { theme: "dark", text: "normal", contrast: false, lang: "en", usage: true };
+const settings = () => ({ ...SETTINGS_DEFAULT, ...store.get("settings", {}) });
+function applySettings(s = settings()) {
+  const h = document.documentElement;
+  const light = s.theme === "light" || (s.theme === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+  h.classList.toggle("theme-light", light);
+  h.classList.toggle("text-large", s.text === "large");
+  h.classList.toggle("text-larger", s.text === "larger");
+  h.classList.toggle("contrast", !!s.contrast);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f7efe7" : "#140f1d");
+}
+matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", () => applySettings());
+function setSetting(k, v) { store.set("settings", { ...store.get("settings", {}), [k]: v }); applySettings(); }
+function openSettings() {
+  const s = settings();
+  const seg = (key, opts, label) => {
+    const wrap = el("div", { className: "role-tabs set-seg", role: "group", ariaLabel: label });
+    for (const [v, text] of opts) {
+      const b = el("button", { className: s[key] === v ? "on" : "", textContent: text, ariaPressed: String(s[key] === v) });
+      b.onclick = () => { sfx.click(); setSetting(key, v); wrap.querySelectorAll("button").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.ariaPressed = String(on); }); };
+      wrap.append(b);
+    }
+    return el("div", { className: "set-row" }, el("span", { className: "set-label", textContent: label }), wrap);
+  };
+  const check = (key, label, hint) => {
+    const box = el("input", { type: "checkbox", checked: !!s[key] });
+    box.onchange = () => { sfx.click(); setSetting(key, box.checked); };
+    return el("div", { className: "set-row" }, el("label", { className: "check" }, box, " " + label), hint ? el("p", { className: "hint", textContent: hint }) : null);
+  };
+  const lang = el("select", { ariaLabel: "Language" });
+  for (const [v, text] of LANGS) lang.append(el("option", { value: v, textContent: text, selected: s.lang === v }));
+  lang.onchange = () => { setSetting("lang", lang.value); location.reload(); };
+  const body = el("div", { className: "settings-sheet" },
+    el("h2", {}, "Set", el("span", { textContent: "tings" })),
+    seg("theme", [["dark", "Dark"], ["light", "Light"], ["system", "Match my device"]], "Theme"),
+    seg("text", [["normal", "Normal"], ["large", "Large"], ["larger", "Larger"]], "Text size"),
+    check("contrast", "High contrast", "Stronger text, borders and panels, and a dimmer background picture."),
+    el("div", { className: "set-row" }, el("label", { className: "set-label", textContent: "Language" }), lang,
+      el("p", { className: "hint", textContent: "Menus, buttons and headings are translated. Hero reasons and tips stay in English for now." })),
+    check("usage", "Share anonymous usage counts", "Counts how often each mode is played, as a daily total. No account, name, device ID or IP address is stored."));
+  openModal(body, "settings-modal");
+  enhanceSelect(lang, { onOpen: () => sfx.click() });
+}
+applySettings();
+if (settings().lang !== "en") startTranslating(settings().lang);
 
 // ---------- install as an app (PWA) ----------
 if ("serviceWorker" in navigator && location.protocol === "https:") {
