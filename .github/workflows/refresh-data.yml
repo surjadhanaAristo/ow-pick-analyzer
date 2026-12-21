@@ -23,6 +23,11 @@ jobs:
           python-version: "3.12"
       - name: Download stats and rebuild snapshot
         run: scripts/refresh.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check the new data still scores sensibly (a failure stops the commit)
+        run: node --test tests/engine.test.mjs
       - name: Commit if the data changed
         run: |
           if git diff --quiet -- data/ && [ -z "$(git ls-files --others --exclude-standard data/)" ]; then
