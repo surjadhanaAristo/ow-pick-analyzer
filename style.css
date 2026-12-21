@@ -1215,3 +1215,17 @@ header { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(
 .toast span { font-size: 13px; color: var(--muted); }
 .toast.out { opacity: 0; }
 .scoreboard .rating-box b span { font: inherit; color: inherit; font-size: inherit; }
+
+/* ---------- duo picks (custom) ---------- */
+.duo-note { margin: 10px 0 6px; }
+.duo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.duo-row { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 14px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.12); }
+.duo-row.top { border-color: rgba(158, 230, 168, 0.45); }
+.duo-pair { display: flex; }
+.duo-pair .portrait { width: 44px; height: 44px; border-radius: 12px; }
+.duo-pair .portrait + .portrait { margin-left: -10px; box-shadow: -2px 0 0 #281d30; }
+.duo-main { display: grid; min-width: 0; }
+.duo-main .hint { margin: 0; font-size: 13px; }
+.duo-why { font-size: 13px; color: var(--muted); }
+.duo-total { font: 700 20px "Fredoka", sans-serif; color: var(--good); }
+@media (max-width: 640px) { .duo-row { grid-template-columns: auto 1fr auto; } .duo-row .hd-rank { display: none; } .duo-tabs { width: 100%; justify-content: space-between; } }

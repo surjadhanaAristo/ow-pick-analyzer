@@ -841,6 +841,7 @@ function renderCustom(animateTitle = true) {
   const mine = pool ? ranked.filter((r) => pool.includes(r.heroId)) : ranked;
   const grades = Object.fromEntries(mine.map((r) => [r.heroId, E.gradePick(r.heroId, ctx, role).grade]));
   renderSwap(ctx, role, ranked, mine);
+  renderDuo(ctx, role, mine);
   renderCustomPerks(ctx, role, ranked, mine);
   renderPlan(ctx, role, ranked, mine);
   $("c-hint").textContent = `${ctx.enemies.length} of 5 enemies set${ctx.side ? "" : ` · ${m.mode} has no attack or defense side`}. Click a hero to see why.`;
@@ -2673,6 +2674,52 @@ function renderSwap(ctx, role, ranked, mine) {
       el("span", { textContent: gain > 0 ? `${E.hero[target.heroId].name} is only ${gain} points better, which isn't worth a swap` : "You're already on the best pick in your pool" }));
   }
   box.append(el("div", { className: "swap-body" }, verdict, el("ul", {}, lines.map((t) => el("li", { textContent: t })))));
+}
+
+// ---------- duo picks (custom mode) ----------
+// Queuing with a friend? Pick their role, and this ranks pairs: a hero from your pool for you, any hero for
+// them. A pair's score is both heroes' scores with each other on the team, so duo synergy counts twice.
+function renderDuo(ctx, role, mine) {
+  const box = $("c-duo");
+  const youIndex = ROLE_SLOTS.indexOf(role);
+  const duoRole = custom.duo && ROLE_SLOTS.some((r, i) => r === custom.duo && i !== youIndex) ? custom.duo : null;
+  const tabs = el("div", { className: "role-tabs duo-tabs", role: "group", ariaLabel: "Your friend plays" }, [[null, "Off"], ["tank", "Tank"], ["damage", "Damage"], ["support", "Support"]]
+    .filter(([r]) => !r || ROLE_SLOTS.some((x, i) => x === r && i !== youIndex))
+    .map(([r, label]) => {
+      const b = el("button", { className: duoRole === r ? "on" : "", textContent: label, ariaPressed: String(duoRole === r) });
+      b.onclick = () => { sfx.click(); custom.duo = r; saveCustom(); renderCustom(false); };
+      return b;
+    }));
+  box.replaceChildren(el("div", { className: "swap-head" }, el("h3", {}, "Duo ", el("span", { textContent: "picks" })),
+    el("span", { className: "hint", textContent: "Queuing with a friend? Pick the role they play." }), tabs));
+  if (!duoRole) return;
+  // Your friend takes an empty slot of their role if there is one, else the first one.
+  const slots = ROLE_SLOTS.map((r, i) => i).filter((i) => ROLE_SLOTS[i] === duoRole && i !== youIndex);
+  const slot = slots.find((i) => !custom.allies[i]) ?? slots[0];
+  const others = ROLE_SLOTS.map((_, i) => (i === youIndex || i === slot ? null : custom.allies[i])).filter(Boolean);
+  const mineIds = mine.map((r) => r.heroId).filter((id) => !others.includes(id));
+  const theirs = byRole(duoRole).map((h) => h.id).filter((id) => !others.includes(id));
+  const pairs = [];
+  for (const a of mineIds) for (const b of theirs) {
+    if (a === b) continue;
+    const sa = E.scoreHero(a, { ...ctx, allies: [...others, b] }).score, sb = E.scoreHero(b, { ...ctx, allies: [...others, a] }).score;
+    pairs.push({ a, b, sa, sb, total: Math.round((sa + sb) * 10) / 10 });
+  }
+  pairs.sort((x, y) => y.total - x.total);
+  const top = pairs.slice(0, 5);
+  if (!top.length) { box.append(el("p", { className: "hint", textContent: "No heroes of your role in this pool." })); return; }
+  box.append(el("p", { className: "hint duo-note", textContent: `You from "${$("c-pool").value || "All heroes"}", your friend from every ${ROLE_LABEL[duoRole].toLowerCase()}.${custom.allies[slot] ? ` The ${E.hero[custom.allies[slot]].name} in that slot is left out.` : ""}` }),
+    el("ol", { className: "duo-list" }, top.map((p, i) => {
+      const w = E.duo(p.a, p.b);
+      const why = w != null ? E.duoReason(E.hero[p.a], E.hero[p.b], w) : "";
+      return el("li", { className: "duo-row" + (i === 0 ? " top" : ""), style: `--i:${i}` },
+        el("span", { className: "hd-rank", textContent: "#" + (i + 1) }),
+        el("div", { className: "duo-pair" }, portrait(p.a), portrait(p.b)),
+        el("div", { className: "duo-main" }, el("b", { textContent: `${E.hero[p.a].name} + ${E.hero[p.b].name}` }),
+          el("span", { className: "hint", textContent: `You ${signed1(p.sa)} · friend ${signed1(p.sb)}${w != null ? ` · ${w}% win rate together` : ""}` }),
+          why ? el("span", { className: "duo-why", textContent: why }) : null),
+        el("span", { className: "duo-total", textContent: signed1(p.total) }));
+    })));
 }
 
 // ---------- share a custom setup ----------
